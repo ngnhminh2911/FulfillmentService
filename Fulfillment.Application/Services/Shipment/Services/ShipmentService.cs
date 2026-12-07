@@ -1,4 +1,4 @@
-﻿namespace Fulfillment.Application.Services.Shipment;
+namespace Fulfillment.Application.Services.Shipment;
 
 using System;
 using System.Collections.Generic;

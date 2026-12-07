@@ -7,20 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fulfillment.Domain.Enums;
 
-public sealed record InventoryItemResponse(
-    Guid Id,
-    Guid SkuId,
-    Guid WarehouseId,
-    int TotalQuantity,
-    int ReservedQuantity,
-    int AvailableQuantity,
-    DateTimeOffset UpdatedAt,
-    int SoldQuantity = 0,
-    int MinStockThreshold = 10,
-    bool IsLowStockAlertEnabled = true,
-    bool IsLowStock = false,
-    DateTimeOffset? LastMovementAt = null);
-
 public sealed record DeclareInventoryRequest(
     [Required(ErrorMessage = "SKU ID is required.")]
     Guid SkuId,
@@ -47,13 +33,6 @@ public sealed record AdjustInventoryRequest(
 
     Guid? WarehouseId = null);
 
-public sealed record AdjustInventoryResponse(
-    Guid SkuId,
-    int TotalQuantity,
-    int ReservedQuantity,
-    int AvailableQuantity,
-    Guid AdjustmentLedgerId);
-
 public sealed record BatchAdjustInventoryItemRequest(
     [Required(ErrorMessage = "SKU ID is required.")]
     Guid SkuId,
@@ -75,10 +54,77 @@ public sealed record BatchAdjustInventoryRequest(
 
     Guid? WarehouseId = null);
 
-public sealed record BatchAdjustInventoryResponse(
-    Guid WarehouseId,
-    int TotalItemsAdjusted,
-    IReadOnlyList<AdjustInventoryResponse> Items);
+public sealed record UpdateStockThresholdRequest(
+    [Range(0, 1000000, ErrorMessage = "Min stock threshold must be between 0 and 1,000,000.")]
+    int MinStockThreshold,
+
+    bool? IsLowStockAlertEnabled = null);
+
+public sealed record InventoryAnalyticsFilterRequest(
+    Guid? WarehouseId = null,
+    IReadOnlyList<Guid>? SkuIds = null,
+    DateTimeOffset? FromDate = null,
+    DateTimeOffset? ToDate = null,
+    string? SortBy = null,
+    string? SortDirection = "desc",
+    int Page = 1,
+    int PageSize = 20);
+
+public sealed record RecordLedgerRequest(
+    [Required(ErrorMessage = "SKU ID is required.")]
+    Guid SkuId,
+
+    [Required(ErrorMessage = "Movement type is required.")]
+    string MovementType,
+
+    int Quantity,
+
+    Guid? ReservationId = null,
+    string? ReferenceType = null,
+    string? ReferenceId = null,
+    string? Note = null);
+
+public sealed record InventoryLedgerFilterRequest(
+    Guid? WarehouseId = null,
+    Guid? SkuId = null,
+    IReadOnlyList<Guid>? SkuIds = null,
+    string? MovementType = null,
+    string? ReferenceType = null,
+    string? ReferenceId = null,
+    DateTimeOffset? FromDate = null,
+    DateTimeOffset? ToDate = null,
+    string? Search = null,
+    int Page = 1,
+    int PageSize = 20);
+
+public sealed record ReserveInventoryItemRequest(
+    [Required(ErrorMessage = "SKU ID is required.")]
+    Guid SkuId,
+
+    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be greater than 0.")]
+    int Quantity);
+
+public sealed record CreateReservationRequest(
+    [Required(ErrorMessage = "Reference ID is required.")]
+    string ReferenceId,
+
+    [Required(ErrorMessage = "Items list cannot be null.")]
+    IReadOnlyList<ReserveInventoryItemRequest> Items,
+
+    int HoldMinutes = 30);
+
+public sealed record ReleaseReservationItem(
+    [Required] Guid SkuId,
+    [Range(1, int.MaxValue)] int Quantity);
+
+public sealed record ReleaseReservationItemsRequest(
+    Guid? SubOrderId,
+    [Required] string Reason,
+    [Required] IReadOnlyList<ReleaseReservationItem> Items);
+
+public sealed record BatchReleaseReservationsRequest(
+    [Required] IReadOnlyList<string> ReferenceIds,
+    [Required] string Reason);
 
 public sealed class InventoryAdjustmentTypeJsonConverter : JsonConverter<InventoryAdjustmentType>
 {
