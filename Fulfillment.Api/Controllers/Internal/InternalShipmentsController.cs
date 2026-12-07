@@ -12,10 +12,12 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class InternalShipmentsController : ControllerBase
 {
     private readonly IShipmentService _shipmentService;
+    private readonly IShipmentQueryService _shipmentQueryService;
 
-    public InternalShipmentsController(IShipmentService shipmentService)
+    public InternalShipmentsController(IShipmentService shipmentService, IShipmentQueryService shipmentQueryService)
     {
         _shipmentService = shipmentService ?? throw new ArgumentNullException(nameof(shipmentService));
+        _shipmentQueryService = shipmentQueryService ?? throw new ArgumentNullException(nameof(shipmentQueryService));
     }
 
     [HttpPost]
@@ -59,7 +61,7 @@ public sealed class InternalShipmentsController : ControllerBase
         [FromRoute] Guid orderId,
         CancellationToken cancellationToken)
     {
-        var result = await _shipmentService.GetByOrderIdAsync(orderId, Guid.Empty, isAdminOrStaff: true, cancellationToken);
+        var result = await _shipmentQueryService.GetByOrderIdAsync(orderId, Guid.Empty, isAdminOrStaff: true, cancellationToken);
         return Ok(result);
     }
 
@@ -69,7 +71,7 @@ public sealed class InternalShipmentsController : ControllerBase
         [FromRoute] Guid id,
         CancellationToken cancellationToken)
     {
-        var result = await _shipmentService.GetByIdAsync(id, Guid.Empty, isAdminOrStaff: true, cancellationToken);
+        var result = await _shipmentQueryService.GetByIdAsync(id, Guid.Empty, isAdminOrStaff: true, cancellationToken);
         return Ok(result);
     }
 

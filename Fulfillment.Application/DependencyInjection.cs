@@ -12,10 +12,15 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssemblyContaining<WarehouseService>();
         services.AddScoped<IShipmentService, ShipmentService>();
+        services.AddScoped<IShipmentQueryService, ShipmentQueryService>();
         services.AddScoped<Fulfillment.Application.Services.Audit.IAuditSyncSourceService, Fulfillment.Application.Services.Audit.AuditSyncSourceService>();
         services.AddScoped<DeliveryNotificationOutbox>();
         services.AddScoped<IWarehouseService, WarehouseService>();
+        services.AddScoped<IWarehouseQueryService, WarehouseQueryService>();
         services.AddScoped<IInventoryAppService, InventoryAppService>();
+        services.AddScoped<IInventoryQueryService, InventoryQueryService>();
+        services.AddScoped<IInventoryImportService, InventoryImportService>();
+        services.AddScoped<IInventoryExportService, InventoryExportService>();
         return services;
     }
 }

@@ -12,10 +12,12 @@ using Fulfillment.Application.Services.Warehouse;
 public sealed class InternalWarehousesController : ControllerBase
 {
     private readonly IWarehouseService _warehouseService;
+    private readonly IWarehouseQueryService _warehouseQueryService;
 
-    public InternalWarehousesController(IWarehouseService warehouseService)
+    public InternalWarehousesController(IWarehouseService warehouseService, IWarehouseQueryService warehouseQueryService)
     {
         _warehouseService = warehouseService;
+        _warehouseQueryService = warehouseQueryService;
     }
 
     [HttpPost]
@@ -29,7 +31,7 @@ public sealed class InternalWarehousesController : ControllerBase
         [FromRoute] Guid sellerId,
         CancellationToken cancellationToken)
     {
-        var warehouse = await _warehouseService.GetBySellerIdAsync(sellerId, cancellationToken);
+        var warehouse = await _warehouseQueryService.GetBySellerIdAsync(sellerId, cancellationToken);
         if (warehouse == null)
         {
             return NotFound(new { errorCode = "WAREHOUSE_NOT_FOUND", message = $"No active warehouse found for seller '{sellerId}'." });

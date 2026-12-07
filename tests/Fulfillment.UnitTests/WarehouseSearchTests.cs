@@ -56,7 +56,7 @@ public class WarehouseSearchTests
 
         await db.SaveChangesAsync();
 
-        var service = new WarehouseService(db, new AcceptingLocations());
+        var service = new WarehouseQueryService(db);
 
         // Act: isActive is null -> returns all warehouses across all statuses
         var result = await service.SearchWarehousesAsync(1, 10);
@@ -95,7 +95,7 @@ public class WarehouseSearchTests
 
         await db.SaveChangesAsync();
 
-        var service = new WarehouseService(db, new AcceptingLocations());
+        var service = new WarehouseQueryService(db);
 
         var result = await service.SearchWarehousesAsync(1, 10, provinceName: "chi minh");
 
@@ -131,7 +131,7 @@ public class WarehouseSearchTests
 
         await db.SaveChangesAsync();
 
-        var service = new WarehouseService(db, new AcceptingLocations());
+        var service = new WarehouseQueryService(db);
 
         var result = await service.SearchWarehousesAsync(1, 10, keyword: "binh tan");
 

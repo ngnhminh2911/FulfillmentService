@@ -14,33 +14,9 @@ public interface IWarehouseService
 
     Task<Result<WarehouseDto>> UpdateAsync(Guid id, UpdateWarehouseRequest request, Guid currentUserId, bool isAdmin = false, CancellationToken cancellationToken = default);
 
-    Task<Result<WarehouseDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
-
-    Task<WarehouseDto?> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default);
-
-    Task<PagedData<WarehouseDto>> ListActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default);
-
-    Task<PagedData<WarehouseDto>> SearchWarehousesAsync(
-        int page,
-        int pageSize,
-        string? keyword = null,
-        string? provinceName = null,
-        int? provinceId = null,
-        int? districtId = null,
-        bool? isActive = null,
-        Guid? sellerId = null,
-        CancellationToken cancellationToken = default);
-
     Task<Result<WarehouseDto>> SetActiveStatusAsync(Guid id, bool isActive, Guid currentUserId = default, bool isAdmin = false, CancellationToken cancellationToken = default);
 
     Task<WarehouseDto?> GetOrProvisionForSellerAsync(
-        Guid userId,
-        Guid? sellerProfileId = null,
-        string? shopName = null,
-        string? address = null,
-        CancellationToken cancellationToken = default);
-
-    Task<WarehouseDto?> GetForSellerAsync(
         Guid userId,
         Guid? sellerProfileId = null,
         string? shopName = null,

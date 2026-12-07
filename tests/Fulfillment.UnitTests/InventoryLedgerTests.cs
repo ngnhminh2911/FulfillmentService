@@ -15,6 +15,7 @@ public class InventoryLedgerTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
     private readonly InventoryAppService _service;
+    private readonly InventoryQueryService _queryService;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _skuId = Guid.NewGuid();
 
@@ -26,6 +27,7 @@ public class InventoryLedgerTests : IDisposable
 
         _dbContext = new AppDbContext(options);
         _service = new InventoryAppService(_dbContext);
+        _queryService = new InventoryQueryService(_dbContext);
 
         // Seed 1 warehouse and 1 inventory item
         _dbContext.Warehouses.Add(new Warehouse
@@ -107,7 +109,7 @@ public class InventoryLedgerTests : IDisposable
         await _dbContext.SaveChangesAsync();
 
         // Act
-        var ledgers = await _service.GetLedgersBySkuIdAsync(_skuId);
+        var ledgers = await _queryService.GetLedgersBySkuIdAsync(_skuId);
 
         // Assert
         ledgers.Should().HaveCount(2);
@@ -119,7 +121,7 @@ public class InventoryLedgerTests : IDisposable
     public async Task GetLedgersBySkuId_WhenSkuNotFound_ShouldThrowEntityNotFoundException()
     {
         // Act
-        var act = async () => await _service.GetLedgersBySkuIdAsync(Guid.NewGuid());
+        var act = async () => await _queryService.GetLedgersBySkuIdAsync(Guid.NewGuid());
 
         // Assert
         await act.Should().ThrowAsync<EntityNotFoundException>();

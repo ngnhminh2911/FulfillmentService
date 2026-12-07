@@ -240,29 +240,33 @@ public sealed partial class InventoryAppService
         }
     }
 
-    public async Task<InventoryItemResponse?> GetBySkuIdAsync(Guid skuId, CancellationToken cancellationToken = default)
+    public async Task<InventoryItemResponse> UpdateThresholdAsync(
+        Guid skuId,
+        UpdateStockThresholdRequest request,
+        Guid currentUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(request);
+
         var item = await _dbContext.InventoryItems
-            .AsNoTracking()
-            .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken);
+            .Include(i => i.Warehouse)
+            .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken)
+            ?? throw new EntityNotFoundException("INVENTORY_NOT_FOUND", "InventoryItem for SKU", skuId);
 
-        return item == null ? null : MapToResponse(item);
-    }
-
-    public async Task<IReadOnlyList<InventoryItemResponse>> GetByListSkuAsync(IReadOnlyList<Guid> skuIds, CancellationToken cancellationToken = default)
-    {
-        if (skuIds == null || skuIds.Count == 0)
+        if (!isAdmin && currentUserId != Guid.Empty && item.Warehouse?.SellerId != currentUserId)
         {
-            return Array.Empty<InventoryItemResponse>();
+            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to configure stock thresholds for this item.", 403);
         }
 
-        var distinctSkuIds = skuIds.Distinct().ToList();
+        item.MinStockThreshold = request.MinStockThreshold;
+        if (request.IsLowStockAlertEnabled.HasValue)
+        {
+            item.IsLowStockAlertEnabled = request.IsLowStockAlertEnabled.Value;
+        }
+        item.UpdatedAt = DateTimeOffset.UtcNow;
 
-        var items = await _dbContext.InventoryItems
-            .AsNoTracking()
-            .Where(i => distinctSkuIds.Contains(i.SkuId))
-            .ToListAsync(cancellationToken);
-
-        return items.Select(MapToResponse).ToList();
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return MapToResponse(item);
     }
 }

@@ -14,10 +14,12 @@ using Microsoft.AspNetCore.Mvc;
 public class ShipmentsController : ControllerBase
 {
     private readonly IShipmentService _shipmentService;
+    private readonly IShipmentQueryService _shipmentQueryService;
 
-    public ShipmentsController(IShipmentService shipmentService)
+    public ShipmentsController(IShipmentService shipmentService, IShipmentQueryService shipmentQueryService)
     {
         _shipmentService = shipmentService;
+        _shipmentQueryService = shipmentQueryService;
     }
 
     /// <summary>
@@ -30,7 +32,7 @@ public class ShipmentsController : ControllerBase
         CancellationToken ct)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
-        var result = await _shipmentService.ListShipmentsAsync(request, userId, this.IsAdmin() || this.IsStaff(), ct);
+        var result = await _shipmentQueryService.ListShipmentsAsync(request, userId, this.IsAdmin() || this.IsStaff(), ct);
         return Ok(result);
     }
 
@@ -138,7 +140,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentService.GetByIdAsync(id, userId, isAdminOrStaff, ct);
+        var shipment = await _shipmentQueryService.GetByIdAsync(id, userId, isAdminOrStaff, ct);
         return Ok(shipment);
     }
 
@@ -149,7 +151,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentService.GetByTrackingNumberAsync(trackingNumber, userId, isAdminOrStaff, ct);
+        var shipment = await _shipmentQueryService.GetByTrackingNumberAsync(trackingNumber, userId, isAdminOrStaff, ct);
         return Ok(shipment);
     }
 
@@ -160,7 +162,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentService.GetByOrderIdAsync(orderId, userId, isAdminOrStaff, ct);
+        var shipment = await _shipmentQueryService.GetByOrderIdAsync(orderId, userId, isAdminOrStaff, ct);
         return Ok(shipment);
     }
 
@@ -171,7 +173,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentService.GetByOrderIdAsync(subOrderId, userId, isAdminOrStaff, ct);
+        var shipment = await _shipmentQueryService.GetByOrderIdAsync(subOrderId, userId, isAdminOrStaff, ct);
         return Ok(shipment);
     }
 

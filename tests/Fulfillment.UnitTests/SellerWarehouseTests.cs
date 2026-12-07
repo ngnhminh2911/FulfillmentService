@@ -89,7 +89,7 @@ public sealed class SellerWarehouseTests
         var without = Guid.NewGuid();
         var (db, _, _) = await SetUpAsync(Warehouse(withWarehouse, "My shop"));
         using var _ = db;
-        var warehouses = new Fulfillment.Application.Services.Warehouse.WarehouseService(db, new AcceptingLocations());
+        var warehouses = new Fulfillment.Application.Services.Warehouse.WarehouseQueryService(db);
 
         (await warehouses.GetForSellerAsync(withWarehouse))!.Name.Should().Be("My shop");
         (await warehouses.GetForSellerAsync(without, shopName: "New shop")).Should().BeNull();

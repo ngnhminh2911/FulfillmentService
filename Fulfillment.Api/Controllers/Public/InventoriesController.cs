@@ -15,10 +15,20 @@ using Fulfillment.Application.Services.Inventory;
 public sealed class InventoriesController : ControllerBase
 {
     private readonly IInventoryAppService _inventoryAppService;
+    private readonly IInventoryQueryService _inventoryQueryService;
+    private readonly IInventoryImportService _inventoryImportService;
+    private readonly IInventoryExportService _inventoryExportService;
 
-    public InventoriesController(IInventoryAppService inventoryAppService)
+    public InventoriesController(
+        IInventoryAppService inventoryAppService,
+        IInventoryQueryService inventoryQueryService,
+        IInventoryImportService inventoryImportService,
+        IInventoryExportService inventoryExportService)
     {
         _inventoryAppService = inventoryAppService;
+        _inventoryQueryService = inventoryQueryService;
+        _inventoryImportService = inventoryImportService;
+        _inventoryExportService = inventoryExportService;
     }
 
     /// <summary>Initializes warehouse inventory for a product SKU.</summary>
@@ -82,7 +92,7 @@ public sealed class InventoriesController : ControllerBase
         [FromRoute] Guid skuId,
         CancellationToken cancellationToken)
     {
-        var result = await _inventoryAppService.GetBySkuIdAsync(skuId, cancellationToken);
+        var result = await _inventoryQueryService.GetBySkuIdAsync(skuId, cancellationToken);
         if (result == null)
         {
             return NotFound();
@@ -97,7 +107,7 @@ public sealed class InventoriesController : ControllerBase
         [FromBody] IReadOnlyList<Guid> skuIds,
         CancellationToken cancellationToken)
     {
-        var result = await _inventoryAppService.GetByListSkuAsync(skuIds, cancellationToken);
+        var result = await _inventoryQueryService.GetByListSkuAsync(skuIds, cancellationToken);
         return Ok(result);
     }
 
@@ -113,7 +123,7 @@ public sealed class InventoriesController : ControllerBase
             return errorResult;
         }
 
-        var result = await _inventoryAppService.GetLedgersAsync(request, userId, this.IsAdmin(), cancellationToken);
+        var result = await _inventoryQueryService.GetLedgersAsync(request, userId, this.IsAdmin(), cancellationToken);
         return Ok(result);
     }
 
@@ -129,7 +139,7 @@ public sealed class InventoriesController : ControllerBase
             return errorResult;
         }
 
-        var fileBytes = await _inventoryAppService.ExportLedgersExcelAsync(request, userId, this.IsAdmin(), cancellationToken);
+        var fileBytes = await _inventoryExportService.ExportLedgersExcelAsync(request, userId, this.IsAdmin(), cancellationToken);
         var fileName = $"so_cai_kho_{DateTime.UtcNow:yyyyMMdd_HHmmss}.xlsx";
         return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
@@ -147,7 +157,7 @@ public sealed class InventoriesController : ControllerBase
             return errorResult;
         }
 
-        var result = await _inventoryAppService.GetLedgersByReferenceAsync(referenceType, referenceId, userId, this.IsAdmin(), cancellationToken);
+        var result = await _inventoryQueryService.GetLedgersByReferenceAsync(referenceType, referenceId, userId, this.IsAdmin(), cancellationToken);
         return Ok(result);
     }
 
@@ -160,7 +170,7 @@ public sealed class InventoriesController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var result = await _inventoryAppService.GetLedgersBySkuIdAsync(skuId, userId, isAdminOrStaff, cancellationToken);
+        var result = await _inventoryQueryService.GetLedgersBySkuIdAsync(skuId, userId, isAdminOrStaff, cancellationToken);
         return Ok(result);
     }
 
@@ -183,7 +193,7 @@ public sealed class InventoriesController : ControllerBase
         }
 
         using var stream = file.OpenReadStream();
-        var preview = await _inventoryAppService.PreviewImportAsync(stream, file.FileName, warehouseId, userId, this.IsAdmin(), cancellationToken);
+        var preview = await _inventoryImportService.PreviewImportAsync(stream, file.FileName, warehouseId, userId, this.IsAdmin(), cancellationToken);
         return Ok(preview);
     }
 
@@ -234,7 +244,7 @@ public sealed class InventoriesController : ControllerBase
             return errorResult;
         }
 
-        var result = await _inventoryAppService.GetLowStockAlertsAsync(warehouseId, userId, this.IsAdmin(), cancellationToken);
+        var result = await _inventoryQueryService.GetLowStockAlertsAsync(warehouseId, userId, this.IsAdmin(), cancellationToken);
         if (page.HasValue || pageSize.HasValue)
         {
             var p = Math.Max(1, page ?? 1);
@@ -263,7 +273,7 @@ public sealed class InventoriesController : ControllerBase
             return errorResult;
         }
 
-        var result = await _inventoryAppService.GetDeadStockAlertsAsync(warehouseId, days, userId, this.IsAdmin(), cancellationToken);
+        var result = await _inventoryQueryService.GetDeadStockAlertsAsync(warehouseId, days, userId, this.IsAdmin(), cancellationToken);
         if (page.HasValue || pageSize.HasValue)
         {
             var p = Math.Max(1, page ?? 1);
@@ -289,7 +299,7 @@ public sealed class InventoriesController : ControllerBase
             return errorResult;
         }
 
-        var result = await _inventoryAppService.GetAnalyticsAsync(request, userId, this.IsAdmin(), cancellationToken);
+        var result = await _inventoryQueryService.GetAnalyticsAsync(request, userId, this.IsAdmin(), cancellationToken);
         return Ok(result);
     }
 }

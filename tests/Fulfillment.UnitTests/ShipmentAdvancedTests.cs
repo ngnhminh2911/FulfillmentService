@@ -107,9 +107,7 @@ public class ShipmentAdvancedTests
         db.Shipments.AddRange(s1, s2);
         await db.SaveChangesAsync();
 
-        var carrier = new MockCarrierGateway();
-        var resolver = new MockCarrierResolver(carrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new ShipmentQueryService(db);
 
         // Act - Seller 1 accesses: only sees s1
         var filter = new ShipmentFilterRequest();
@@ -321,7 +319,7 @@ public class ShipmentAdvancedTests
         db.Shipments.AddRange(s1, s2, s3);
         await db.SaveChangesAsync();
 
-        var service = new ShipmentService(db, new MockCarrierResolver(new MockCarrierGateway()));
+        var service = new ShipmentQueryService(db);
 
         // Search by lowercase partial tracking number
         var byTracking = await service.ListShipmentsAsync(new ShipmentFilterRequest(Search: "ly9w"), Guid.NewGuid(), isAdmin: true);
@@ -381,7 +379,7 @@ public class ShipmentAdvancedTests
         db.Shipments.Add(shipment);
         await db.SaveChangesAsync();
 
-        var service = new ShipmentService(db, new MockCarrierResolver(new MockCarrierGateway()));
+        var service = new ShipmentQueryService(db);
 
         var byLowerTracking = await service.GetByTrackingNumberAsync("ly9wht", Guid.NewGuid(), isAdminOrStaff: true);
         byLowerTracking.Id.Should().Be(shipment.Id);

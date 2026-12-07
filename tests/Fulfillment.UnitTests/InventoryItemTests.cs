@@ -16,6 +16,7 @@ public class InventoryItemTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
     private readonly InventoryAppService _service;
+    private readonly InventoryQueryService _queryService;
     private readonly Guid _warehouseId = Guid.NewGuid();
 
     public InventoryItemTests()
@@ -37,6 +38,7 @@ public class InventoryItemTests : IDisposable
         _dbContext.SaveChanges();
 
         _service = new InventoryAppService(_dbContext);
+        _queryService = new InventoryQueryService(_dbContext);
     }
 
     public void Dispose()
@@ -133,7 +135,7 @@ public class InventoryItemTests : IDisposable
     public async Task GetBySkuId_WhenNotFound_ShouldReturnNull()
     {
         // Act
-        var result = await _service.GetBySkuIdAsync(Guid.NewGuid());
+        var result = await _queryService.GetBySkuIdAsync(Guid.NewGuid());
 
         // Assert
         result.Should().BeNull();
@@ -151,7 +153,7 @@ public class InventoryItemTests : IDisposable
         await _service.DeclareInventoryAsync(new DeclareInventoryRequest(sku2, _warehouseId, 20));
 
         // Act
-        var list = await _service.GetByListSkuAsync(new List<Guid> { sku1, sku2, skuFake });
+        var list = await _queryService.GetByListSkuAsync(new List<Guid> { sku1, sku2, skuFake });
 
         // Assert
         list.Should().HaveCount(2);
@@ -262,7 +264,7 @@ public class InventoryItemTests : IDisposable
         // Assert
         await act.Should().ThrowAsync<BusinessRuleValidationException>();
 
-        var validItemAfter = await _service.GetBySkuIdAsync(skuValid);
+        var validItemAfter = await _queryService.GetBySkuIdAsync(skuValid);
         validItemAfter!.TotalQuantity.Should().Be(20);
     }
 

@@ -19,6 +19,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
     private readonly InventoryAppService _service;
+    private readonly InventoryQueryService _queryService;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _sellerId = Guid.NewGuid();
 
@@ -83,6 +84,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
 
         _dbContext.SaveChanges();
         _service = new InventoryAppService(_dbContext);
+        _queryService = new InventoryQueryService(_dbContext);
     }
 
     public void Dispose()
@@ -94,7 +96,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
     public async Task GetLowStockAlerts_ShouldReturnOnlyEnabledItemsBelowThreshold()
     {
         // Act
-        var alerts = await _service.GetLowStockAlertsAsync(_warehouseId, _sellerId, isAdmin: false);
+        var alerts = await _queryService.GetLowStockAlertsAsync(_warehouseId, _sellerId, isAdmin: false);
 
         // Assert
         alerts.Should().NotBeNull();
@@ -108,7 +110,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
     public async Task GetDeadStockAlerts_ShouldReturnActiveItemsWithoutMovementBeyondCutoff()
     {
         // Act (items inactive > 30 days)
-        var deadStock = await _service.GetDeadStockAlertsAsync(_warehouseId, daysThreshold: 30, _sellerId, isAdmin: false);
+        var deadStock = await _queryService.GetDeadStockAlertsAsync(_warehouseId, daysThreshold: 30, _sellerId, isAdmin: false);
 
         // Assert
         deadStock.Should().NotBeNull();
@@ -149,7 +151,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
             PageSize: 10);
 
         // Act
-        var response = await _service.GetAnalyticsAsync(filter, _sellerId, isAdmin: false);
+        var response = await _queryService.GetAnalyticsAsync(filter, _sellerId, isAdmin: false);
 
         // Assert
         response.Summary.TotalItems.Should().Be(3);

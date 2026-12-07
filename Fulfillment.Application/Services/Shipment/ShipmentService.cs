@@ -47,92 +47,6 @@ public sealed class ShipmentService : IShipmentService
         _logger = logger;
     }
 
-    public async Task<ShipmentDto> GetByTrackingNumberAsync(
-        string trackingNumber,
-        Guid currentUserId = default,
-        bool isAdminOrStaff = false,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(trackingNumber);
-
-        var trimmed = trackingNumber.Trim();
-        var trimmedLower = trimmed.ToLowerInvariant();
-        var isGuid = Guid.TryParse(trimmed, out var lookupGuid);
-
-        var shipment = await _dbContext.Shipments
-            .AsNoTracking()
-            .Include(s => s.Items)
-            .Include(s => s.Events)
-            .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s =>
-                (s.TrackingNumber != null && s.TrackingNumber.ToLower() == trimmedLower) ||
-                (s.GhnOrderCode != null && s.GhnOrderCode.ToLower() == trimmedLower) ||
-                (s.SubOrderNo != null && s.SubOrderNo.ToLower() == trimmedLower) ||
-                (s.ClientOrderCode != null && s.ClientOrderCode.ToLower() == trimmedLower) ||
-                (isGuid && (s.OrderId == lookupGuid || s.Id == lookupGuid)),
-                cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", trackingNumber);
-
-        ValidateShipmentAccess(shipment, currentUserId, isAdminOrStaff);
-
-        return MapToDto(shipment);
-    }
-
-    public async Task<ShipmentDto> GetByOrderIdAsync(
-        Guid orderId,
-        Guid currentUserId = default,
-        bool isAdminOrStaff = false,
-        CancellationToken cancellationToken = default)
-    {
-        var shipment = await _dbContext.Shipments
-            .AsNoTracking()
-            .Include(s => s.Items)
-            .Include(s => s.Events)
-            .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", orderId);
-
-        ValidateShipmentAccess(shipment, currentUserId, isAdminOrStaff);
-
-        return MapToDto(shipment);
-    }
-
-    public async Task<ShipmentDto> GetByIdAsync(
-        Guid shipmentId,
-        Guid currentUserId = default,
-        bool isAdminOrStaff = false,
-        CancellationToken cancellationToken = default)
-    {
-        var shipment = await _dbContext.Shipments
-            .AsNoTracking()
-            .Include(s => s.Items)
-            .Include(s => s.Events)
-            .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", shipmentId);
-
-        ValidateShipmentAccess(shipment, currentUserId, isAdminOrStaff);
-
-        return MapToDto(shipment);
-    }
-
-    private static void ValidateShipmentAccess(Domain.Entities.Shipment shipment, Guid currentUserId, bool isAdminOrStaff)
-    {
-        if (isAdminOrStaff || currentUserId == Guid.Empty)
-        {
-            return;
-        }
-
-        var isOwner = (shipment.Warehouse != null && shipment.Warehouse.SellerId == currentUserId) ||
-                      shipment.CreatedBy == currentUserId ||
-                      (shipment.BuyerId.HasValue && shipment.BuyerId.Value == currentUserId);
-
-        if (!isOwner)
-        {
-            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to view this shipment.", 403);
-        }
-    }
-
     private static bool IsAddressIncomplete(Domain.Entities.Warehouse warehouse) =>
         !warehouse.ProvinceId.HasValue || !warehouse.DistrictId.HasValue || string.IsNullOrWhiteSpace(warehouse.WardCode);
 
@@ -555,129 +469,6 @@ public sealed class ShipmentService : IShipmentService
             Data: new ConfirmReturnData(orderId, totalRestored));
     }
 
-    public async Task<PagedData<ShipmentDto>> ListShipmentsAsync(
-        ShipmentFilterRequest request,
-        Guid currentUserId,
-        bool isAdmin = false,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var query = _dbContext.Shipments
-            .AsNoTracking()
-            .Include(s => s.Items)
-            .Include(s => s.Events)
-            .Include(s => s.Warehouse)
-            .AsQueryable();
-
-        // Enforce role isolation: sellers see shipments from their warehouse, buyers see their purchases
-        if (!isAdmin)
-        {
-            query = query.Where(s =>
-                (s.Warehouse != null && s.Warehouse.SellerId == currentUserId) ||
-                s.CreatedBy == currentUserId ||
-                (s.BuyerId != null && s.BuyerId == currentUserId));
-        }
-
-        if (request.WarehouseId.HasValue)
-        {
-            query = query.Where(s => s.WarehouseId == request.WarehouseId.Value);
-        }
-
-        if (request.OrderId.HasValue)
-        {
-            query = query.Where(s => s.OrderId == request.OrderId.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.TrackingNumber))
-        {
-            var trackingLower = request.TrackingNumber.Trim().ToLowerInvariant();
-            query = query.Where(s =>
-                (s.TrackingNumber != null && s.TrackingNumber.ToLower().Contains(trackingLower)) ||
-                (s.GhnOrderCode != null && s.GhnOrderCode.ToLower().Contains(trackingLower)));
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.Search))
-        {
-            var searchLower = request.Search.Trim().ToLowerInvariant();
-            var isSearchGuid = Guid.TryParse(request.Search.Trim(), out var searchGuid);
-            query = query.Where(s =>
-                (s.TrackingNumber != null && s.TrackingNumber.ToLower().Contains(searchLower)) ||
-                (s.GhnOrderCode != null && s.GhnOrderCode.ToLower().Contains(searchLower)) ||
-                (s.SubOrderNo != null && s.SubOrderNo.ToLower().Contains(searchLower)) ||
-                (s.ClientOrderCode != null && s.ClientOrderCode.ToLower().Contains(searchLower)) ||
-                s.ReceiverName.ToLower().Contains(searchLower) ||
-                s.ReceiverPhone.ToLower().Contains(searchLower) ||
-                (isSearchGuid && (s.OrderId == searchGuid || s.Id == searchGuid)));
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.Status))
-        {
-            var tokens = request.Status
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-            var parsedStatuses = new List<ShipmentStatus>(tokens.Length);
-            foreach (var token in tokens)
-            {
-                if (!int.TryParse(token, out _) &&
-                    Enum.TryParse<ShipmentStatus>(token, true, out var parsedStatus) &&
-                    Enum.IsDefined(typeof(ShipmentStatus), parsedStatus))
-                {
-                    parsedStatuses.Add(parsedStatus);
-                }
-                else
-                {
-                    throw new BusinessRuleValidationException("VAL_INVALID_STATUS", $"Invalid shipment status '{token}'.", 400);
-                }
-            }
-
-            if (parsedStatuses.Count == 1)
-            {
-                var singleStatus = parsedStatuses[0];
-                query = query.Where(s => s.Status == singleStatus);
-            }
-            else if (parsedStatuses.Count > 1)
-            {
-                query = query.Where(s => parsedStatuses.Contains(s.Status));
-            }
-        }
-
-        if (request.FromDate.HasValue)
-        {
-            query = query.Where(s => s.CreatedAt >= request.FromDate.Value);
-        }
-
-        if (request.ToDate.HasValue)
-        {
-            query = query.Where(s => s.CreatedAt <= request.ToDate.Value);
-        }
-
-        var totalCount = await query.CountAsync(cancellationToken);
-
-        int safePage = Math.Max(1, request.Page);
-        int safePageSize = Math.Clamp(request.PageSize, 1, 100);
-
-        var sortBy = request.SortBy?.Trim().ToLowerInvariant();
-        var sortOrder = request.SortOrder?.Trim().ToLowerInvariant();
-        var isAscending = sortOrder is "asc" or "oldest";
-
-        var orderedQuery = (sortBy, isAscending) switch
-        {
-            ("updatedat" or "updated_at", true) => query.OrderBy(s => s.UpdatedAt).ThenBy(s => s.Id),
-            ("updatedat" or "updated_at", false) => query.OrderByDescending(s => s.UpdatedAt).ThenByDescending(s => s.Id),
-            (_, true) => query.OrderBy(s => s.CreatedAt).ThenBy(s => s.Id),
-            _ => query.OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
-        };
-
-        var shipments = await orderedQuery
-            .Skip((safePage - 1) * safePageSize)
-            .Take(safePageSize)
-            .ToListAsync(cancellationToken);
-
-        var dtos = shipments.Select(MapToDto).ToList();
-        return new PagedData<ShipmentDto>(dtos, PaginationMetadata.Create(safePage, safePageSize, totalCount));
-    }
-
     public async Task<CancelShipmentResponse> CancelShipmentAsync(
         Guid shipmentId,
         string? reason,
@@ -848,7 +639,7 @@ public sealed class ShipmentService : IShipmentService
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return MapToDto(shipment);
+        return ShipmentMapper.ToDto(shipment);
     }
 
     public async Task<ShipmentDto> SyncStatusAsync(
@@ -864,7 +655,7 @@ public sealed class ShipmentService : IShipmentService
             .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken)
             ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", shipmentId);
 
-        ValidateShipmentAccess(shipment, currentUserId, isAdminOrStaff);
+        ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
 
         return await SyncStatusCoreAsync(shipment, cancellationToken);
     }
@@ -890,7 +681,7 @@ public sealed class ShipmentService : IShipmentService
         var trackingCode = shipment.GhnOrderCode ?? shipment.TrackingNumber;
         if (string.IsNullOrWhiteSpace(trackingCode))
         {
-            return MapToDto(shipment);
+            return ShipmentMapper.ToDto(shipment);
         }
 
         var carrier = shipment.Carrier ?? (shipment.CarrierId != Guid.Empty
@@ -986,7 +777,7 @@ public sealed class ShipmentService : IShipmentService
             }
         }
 
-        return MapToDto(shipment);
+        return ShipmentMapper.ToDto(shipment);
     }
 
     public async Task<PrintShippingLabelResponse> GetPrintLabelAsync(
@@ -1046,67 +837,6 @@ public sealed class ShipmentService : IShipmentService
             effectiveToken,
             printUrl,
             normalizedPageSize);
-    }
-
-    private static ShipmentDto MapToDto(Domain.Entities.Shipment s)
-    {
-        var items = s.Items?.Select(i => new ShipmentItemDto(
-            i.SkuId,
-            i.Quantity,
-            i.Name,
-            i.Price,
-            i.Weight,
-            i.Length,
-            i.Width,
-            i.Height)).ToList();
-
-        var events = s.Events?.Select(e => new ShipmentEventDto(
-            e.Id,
-            e.CarrierStatus,
-            e.Status.ToString(),
-            e.Description,
-            e.OccurredAt,
-            e.ReasonCode,
-            e.Reason,
-            e.ShipperName,
-            e.ShipperPhone,
-            e.PodUrl,
-            e.WarehouseName)).OrderBy(e => e.OccurredAt).ToList();
-
-        var lastFailEvent = events?.LastOrDefault(e => !string.IsNullOrEmpty(e.Reason) || !string.IsNullOrEmpty(e.ReasonCode));
-
-        return new ShipmentDto(
-            s.Id,
-            s.OrderId,
-            s.WarehouseId,
-            s.CarrierId,
-            s.TrackingNumber,
-            s.Status.ToString(),
-            s.ReceiverName,
-            s.ReceiverPhone,
-            s.ReceiverAddress,
-            s.BuyerId,
-            s.ToProvinceName,
-            s.ToDistrictId,
-            s.ToWardCode,
-            s.Weight,
-            s.Length,
-            s.Width,
-            s.Height,
-            s.ShippingFee,
-            s.CodAmount,
-            s.InsuranceValue,
-            s.PrintToken,
-            s.GhnOrderCode,
-            s.EstimatedDeliveryAt,
-            s.DeliveredAt,
-            items,
-            events,
-            lastFailEvent?.Reason,
-            lastFailEvent?.ReasonCode,
-            s.CreatedAt,
-            s.UpdatedAt,
-            s.SubOrderNo);
     }
 
     private readonly ShippingBehaviorOptions _behavior;

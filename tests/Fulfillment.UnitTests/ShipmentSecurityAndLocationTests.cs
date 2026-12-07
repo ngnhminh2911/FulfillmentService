@@ -109,7 +109,7 @@ public class ShipmentSecurityAndLocationTests
         context.InventoryItems.Add(invItem);
         await context.SaveChangesAsync();
 
-        var service = new InventoryAppService(context);
+        var service = new InventoryQueryService(context);
 
         var act = () => service.GetLedgersBySkuIdAsync(skuId, currentUserId: strangerId, isAdmin: false);
 
@@ -161,7 +161,7 @@ public class ShipmentSecurityAndLocationTests
         context.Shipments.Add(shipment);
         await context.SaveChangesAsync();
 
-        var service = new ShipmentService(context, new MockCarrierResolver(new MockCarrierGateway()));
+        var service = new ShipmentQueryService(context);
 
         var act = () => service.GetByTrackingNumberAsync("GHN_TRACKING_123", currentUserId: strangerId, isAdminOrStaff: false);
 
@@ -214,7 +214,7 @@ public class ShipmentSecurityAndLocationTests
         context.Shipments.Add(shipment);
         await context.SaveChangesAsync();
 
-        var service = new ShipmentService(context, new MockCarrierResolver(new MockCarrierGateway()));
+        var service = new ShipmentQueryService(context);
 
         var result = await service.GetByTrackingNumberAsync("GHN_BUYER_123", currentUserId: buyerId, isAdminOrStaff: false);
 

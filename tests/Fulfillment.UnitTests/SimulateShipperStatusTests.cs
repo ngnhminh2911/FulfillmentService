@@ -348,12 +348,13 @@ public class SimulateShipperStatusTests
         await db.SaveChangesAsync();
 
         var service = new ShipmentService(db, new FakeCarrierResolver(new FakeCarrierGateway()), outbox: new DeliveryNotificationOutbox(db, new FakeCommerceWebhookClient(), new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>()));
+        var queryService = new ShipmentQueryService(db);
 
-        var foundBySubNo = await service.GetByTrackingNumberAsync("sub-20261127-abc123", isAdminOrStaff: true);
+        var foundBySubNo = await queryService.GetByTrackingNumberAsync("sub-20261127-abc123", isAdminOrStaff: true);
         foundBySubNo.SubOrderNo.Should().Be("SUB-20261127-ABC123");
         foundBySubNo.TrackingNumber.Should().Be(tracking);
 
-        var listResult = await service.ListShipmentsAsync(new ShipmentFilterRequest(Search: "ABC123"), Guid.NewGuid(), isAdmin: true);
+        var listResult = await queryService.ListShipmentsAsync(new ShipmentFilterRequest(Search: "ABC123"), Guid.NewGuid(), isAdmin: true);
         listResult.Items.Should().ContainSingle(s => s.Id == shipment.Id && s.SubOrderNo == "SUB-20261127-ABC123");
 
         var simResult = await service.SimulateShipperStatusAsync(new SimulateShipperStatusRequest(

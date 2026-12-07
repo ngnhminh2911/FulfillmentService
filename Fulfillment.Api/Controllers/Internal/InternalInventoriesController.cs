@@ -13,10 +13,14 @@ using Fulfillment.Application.Services.Inventory;
 public sealed class InternalInventoriesController : ControllerBase
 {
     private readonly IInventoryAppService _inventoryAppService;
+    private readonly IInventoryQueryService _inventoryQueryService;
 
-    public InternalInventoriesController(IInventoryAppService inventoryAppService)
+    public InternalInventoriesController(
+        IInventoryAppService inventoryAppService,
+        IInventoryQueryService inventoryQueryService)
     {
         _inventoryAppService = inventoryAppService;
+        _inventoryQueryService = inventoryQueryService;
     }
 
     [HttpPost("initialize")]
@@ -51,7 +55,7 @@ public sealed class InternalInventoriesController : ControllerBase
         [FromRoute] Guid skuId,
         CancellationToken cancellationToken)
     {
-        var result = await _inventoryAppService.GetBySkuIdAsync(skuId, cancellationToken);
+        var result = await _inventoryQueryService.GetBySkuIdAsync(skuId, cancellationToken);
         if (result == null)
         {
             return this.NotFoundError("INVENTORY_NOT_FOUND", $"Inventory not found for SKU '{skuId}'.");
@@ -65,7 +69,7 @@ public sealed class InternalInventoriesController : ControllerBase
         [FromBody] IReadOnlyList<Guid> skuIds,
         CancellationToken cancellationToken)
     {
-        var result = await _inventoryAppService.GetByListSkuAsync(skuIds, cancellationToken);
+        var result = await _inventoryQueryService.GetByListSkuAsync(skuIds, cancellationToken);
         return Ok(result);
     }
 
@@ -74,7 +78,7 @@ public sealed class InternalInventoriesController : ControllerBase
         [FromRoute] Guid skuId,
         CancellationToken cancellationToken)
     {
-        var result = await _inventoryAppService.GetLedgersBySkuIdAsync(skuId, currentUserId: Guid.Empty, isAdmin: true, cancellationToken);
+        var result = await _inventoryQueryService.GetLedgersBySkuIdAsync(skuId, currentUserId: Guid.Empty, isAdmin: true, cancellationToken);
         return Ok(result);
     }
 }

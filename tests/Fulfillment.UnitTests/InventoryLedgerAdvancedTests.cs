@@ -15,7 +15,8 @@ using Fulfillment.Infrastructure.Persistence;
 public class InventoryLedgerAdvancedTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
-    private readonly InventoryAppService _service;
+    private readonly InventoryQueryService _queryService;
+    private readonly InventoryExportService _exportService;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _sellerId = Guid.NewGuid();
     private readonly Guid _sku1 = Guid.NewGuid();
@@ -113,7 +114,8 @@ public class InventoryLedgerAdvancedTests : IDisposable
         _dbContext.SaveChanges();
 
         var exporter = new InventoryExcelExporter();
-        _service = new InventoryAppService(_dbContext, excelExporter: exporter);
+        _queryService = new InventoryQueryService(_dbContext);
+        _exportService = new InventoryExportService(_dbContext, exporter);
     }
 
     public void Dispose()
@@ -131,7 +133,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             PageSize: 10);
 
         // Act
-        var response = await _service.GetLedgersAsync(request, _sellerId, isAdmin: false);
+        var response = await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false);
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(4);
@@ -150,7 +152,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             MovementType: "INTAKE");
 
         // Act
-        var response = await _service.GetLedgersAsync(request, _sellerId, isAdmin: false);
+        var response = await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false);
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(2);
@@ -169,7 +171,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             ReferenceId: "ORD-9999");
 
         // Act
-        var response = await _service.GetLedgersAsync(request, _sellerId, isAdmin: false);
+        var response = await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false);
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(1);
@@ -181,7 +183,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
     public async Task GetLedgersByReference_ShouldReturnLinkedMovements()
     {
         // Act
-        var ledgers = await _service.GetLedgersByReferenceAsync("ORDER", "ORD-9999", _sellerId, isAdmin: false);
+        var ledgers = await _queryService.GetLedgersByReferenceAsync("ORDER", "ORD-9999", _sellerId, isAdmin: false);
 
         // Assert
         ledgers.Should().HaveCount(1);
@@ -196,7 +198,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
         var request = new InventoryLedgerFilterRequest(WarehouseId: _warehouseId);
 
         // Act
-        var excelBytes = await _service.ExportLedgersExcelAsync(request, _sellerId, isAdmin: false);
+        var excelBytes = await _exportService.ExportLedgersExcelAsync(request, _sellerId, isAdmin: false);
 
         // Assert
         excelBytes.Should().NotBeNull();

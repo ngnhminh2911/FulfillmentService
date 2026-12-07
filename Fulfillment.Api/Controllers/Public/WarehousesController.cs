@@ -15,11 +15,16 @@ using Fulfillment.Application.Services.Warehouse;
 public class WarehousesController : ControllerBase
 {
     private readonly IWarehouseService _warehouseService;
+    private readonly IWarehouseQueryService _warehouseQueryService;
     private readonly bool _provisionOnRead;
 
-    public WarehousesController(IWarehouseService warehouseService, Microsoft.Extensions.Configuration.IConfiguration configuration)
+    public WarehousesController(
+        IWarehouseService warehouseService,
+        IWarehouseQueryService warehouseQueryService,
+        Microsoft.Extensions.Configuration.IConfiguration configuration)
     {
         _warehouseService = warehouseService;
+        _warehouseQueryService = warehouseQueryService;
         // B6: GET /warehouses/me creates a placeholder warehouse unless this is set to false. Set it to false once every approved seller has a
         // warehouse (restored from the profile, reactivated or completed); until then false would answer 404 to sellers that have none yet.
         _provisionOnRead = configuration.GetValue("Warehouses:ProvisionOnRead", true);
@@ -40,19 +45,19 @@ public class WarehousesController : ControllerBase
         if (page < 1) page = 1;
         if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
-        var warehouses = await _warehouseService.SearchWarehousesAsync(
+        var warehouses = await _warehouseQueryService.SearchWarehousesAsync(
             page, pageSize, keyword, provinceName, provinceId, districtId, isActive, sellerId, ct);
         return Ok(warehouses);
     }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById([FromRoute] Guid id, CancellationToken ct)
-        => (await _warehouseService.GetByIdAsync(id, ct)).ToActionResult(this);
+        => (await _warehouseQueryService.GetByIdAsync(id, ct)).ToActionResult(this);
 
     [HttpGet("seller/{sellerId:guid}")]
     public async Task<IActionResult> GetBySellerId([FromRoute] Guid sellerId, CancellationToken ct)
     {
-        var warehouse = await _warehouseService.GetBySellerIdAsync(sellerId, ct);
+        var warehouse = await _warehouseQueryService.GetBySellerIdAsync(sellerId, ct);
         if (warehouse == null)
         {
             return this.NotFoundError("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{sellerId}'.");
@@ -76,7 +81,7 @@ public class WarehousesController : ControllerBase
 
         var warehouse = _provisionOnRead
             ? await _warehouseService.GetOrProvisionForSellerAsync(userId, sellerId, shopName, address, ct)
-            : await _warehouseService.GetForSellerAsync(userId, sellerId, shopName, address, ct);
+            : await _warehouseQueryService.GetForSellerAsync(userId, sellerId, shopName, address, ct);
         if (warehouse == null)
         {
             return this.NotFoundError("WAREHOUSE_NOT_FOUND", "No active warehouse registered for your seller account.");
