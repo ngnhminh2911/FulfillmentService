@@ -160,8 +160,11 @@ public class WarehousesController : ControllerBase
         return (await _warehouseService.SetActiveStatusAsync(id, isActive, userId, this.IsAdmin(), ct)).ToActionResult(this);
     }
 
-    private Guid ResolveTargetSellerId(Guid currentUserId, Guid? requestedSellerId)
-        => this.IsAdmin() && requestedSellerId.HasValue && requestedSellerId.Value != Guid.Empty
-            ? requestedSellerId.Value
-            : currentUserId;
+    private Guid? ResolveTargetSellerId(Guid currentUserId, Guid? requestedSellerId)
+    {
+        if (this.IsAdmin() && requestedSellerId.HasValue && requestedSellerId.Value != Guid.Empty)
+            return requestedSellerId.Value;
+
+        return currentUserId != Guid.Empty ? currentUserId : null;
+    }
 }

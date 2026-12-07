@@ -37,12 +37,12 @@ public class WarehouseService : IWarehouseService
         _locations = locations ?? throw new ArgumentNullException(nameof(locations));
     }
 
-    public async Task<Result<WarehouseDto>> CreateAsync(CreateWarehouseRequest request, Guid sellerId, CancellationToken cancellationToken = default)
+    public async Task<Result<WarehouseDto>> CreateAsync(CreateWarehouseRequest request, Guid? sellerId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var effectiveSellerId = sellerId != Guid.Empty ? sellerId : request.SellerId;
-        var sellerCheck = await EnsureSellerAvailableAsync(effectiveSellerId, cancellationToken);
+        var targetSellerId = sellerId.HasValue && sellerId.Value != Guid.Empty ? sellerId : null;
+        var sellerCheck = await EnsureSellerAvailableAsync(targetSellerId, cancellationToken);
         if (sellerCheck.IsFailure)
             return sellerCheck.Error;
 
@@ -50,9 +50,6 @@ public class WarehouseService : IWarehouseService
         var codeCheck = await EnsureCodeAvailableAsync(normalizedCode, cancellationToken);
         if (codeCheck.IsFailure)
             return codeCheck.Error;
-
-        if (request.DistrictId <= 0)
-            return Error.Validation("VAL_INVALID_DISTRICT", "DistrictId must be greater than 0.");
 
         var verifiedResult = await EnsureVerifiedAddressAsync(request.ProvinceId, request.DistrictId, request.WardCode, cancellationToken);
         if (verifiedResult.IsFailure)
@@ -62,7 +59,7 @@ public class WarehouseService : IWarehouseService
         {
             Code = normalizedCode,
             Name = request.Name.Trim(),
-            SellerId = effectiveSellerId,
+            SellerId = targetSellerId,
             Address = request.Address?.Trim(),
             ContactPhone = request.ContactPhone?.Trim(),
             GhnShopId = request.GhnShopId,
@@ -116,9 +113,6 @@ public class WarehouseService : IWarehouseService
                 existingWarehouse.IsDisabled ? "INACTIVE" : "ACTIVE",
                 existingWarehouse.CreatedAt);
         }
-
-        if (request.DistrictId <= 0)
-            return Error.Validation("VAL_INVALID_DISTRICT", "DistrictId must be greater than 0.");
 
         var verifiedResult = await EnsureVerifiedAddressAsync(request.ProvinceId, request.DistrictId, request.WardCode, cancellationToken);
         if (verifiedResult.IsFailure)
