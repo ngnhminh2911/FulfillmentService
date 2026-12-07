@@ -21,16 +21,6 @@ public class WarehouseService : IWarehouseService
     private readonly IFulfillmentDbContext _dbContext;
     private readonly IShippingLocationService _locations;
 
-    private sealed record WarehousePatch(
-        string? Name,
-        string? Address,
-        string? ContactPhone,
-        int? ProvinceId,
-        int? DistrictId,
-        string? WardCode,
-        string? ProvinceName,
-        int? GhnShopId);
-
     public WarehouseService(IFulfillmentDbContext dbContext, IShippingLocationService locations)
     {
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
@@ -355,23 +345,7 @@ public class WarehouseService : IWarehouseService
         if (verifiedResult.IsFailure)
             return verifiedResult.Error;
 
-        var warehouse = new Warehouse
-        {
-            Code = code,
-            Name = (data.Name ?? string.Empty).Trim(),
-            SellerId = sellerId,
-            Address = data.Address?.Trim(),
-            ContactPhone = data.ContactPhone?.Trim(),
-            GhnShopId = data.GhnShopId,
-            IsActive = true
-        };
-        warehouse.ApplyLocation(
-            data.ProvinceId,
-            data.DistrictId,
-            data.WardCode,
-            data.ProvinceName ?? verifiedResult.Value?.ProvinceName);
-
-        return warehouse;
+        return WarehouseMapper.ToEntity(code, sellerId, data, verifiedResult.Value?.ProvinceName);
     }
 
     private async Task<Result<Warehouse>> ApplyUpdateToEntityAsync(
@@ -402,23 +376,14 @@ public class WarehouseService : IWarehouseService
             verified = verifiedResult.Value;
         }
 
-        if (!string.IsNullOrWhiteSpace(patch.Name))
-            warehouse.Name = patch.Name.Trim();
-        if (patch.Address != null)
-            warehouse.Address = patch.Address.Trim();
-        if (patch.ContactPhone != null)
-            warehouse.ContactPhone = patch.ContactPhone.Trim();
-        if (patch.GhnShopId.HasValue)
-            warehouse.GhnShopId = patch.GhnShopId.Value;
-
-        if (shouldVerifyAddress || !string.IsNullOrWhiteSpace(patch.ProvinceName))
-        {
-            warehouse.ApplyLocation(
-                targetProvince,
-                targetDistrict,
-                targetWard,
-                !string.IsNullOrWhiteSpace(patch.ProvinceName) ? patch.ProvinceName : verified?.ProvinceName);
-        }
+        WarehouseMapper.ApplyToEntity(
+            warehouse,
+            patch,
+            targetProvince,
+            targetDistrict,
+            targetWard,
+            shouldVerifyAddress || !string.IsNullOrWhiteSpace(patch.ProvinceName),
+            verified?.ProvinceName);
 
         return warehouse;
     }
