@@ -51,26 +51,24 @@ public class WarehouseService : IWarehouseService
         if (codeCheck.IsFailure)
             return codeCheck.Error;
 
-        var verifiedResult = await EnsureVerifiedAddressAsync(request.ProvinceId, request.DistrictId, request.WardCode, cancellationToken);
-        if (verifiedResult.IsFailure)
-            return verifiedResult.Error;
+        var warehouseResult = await BuildVerifiedWarehouseAsync(
+            normalizedCode,
+            targetSellerId,
+            new WarehousePatch(
+                request.Name,
+                request.Address,
+                request.ContactPhone,
+                request.ProvinceId,
+                request.DistrictId,
+                request.WardCode,
+                request.ProvinceName,
+                request.GhnShopId),
+            cancellationToken);
 
-        var warehouse = new Warehouse
-        {
-            Code = normalizedCode,
-            Name = request.Name.Trim(),
-            SellerId = targetSellerId,
-            Address = request.Address?.Trim(),
-            ContactPhone = request.ContactPhone?.Trim(),
-            GhnShopId = request.GhnShopId,
-            IsActive = true
-        };
-        warehouse.ApplyLocation(
-            request.ProvinceId,
-            request.DistrictId,
-            request.WardCode,
-            request.ProvinceName ?? verifiedResult.Value?.ProvinceName);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
 
+        var warehouse = warehouseResult.Value;
         _dbContext.Warehouses.Add(warehouse);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -102,9 +100,11 @@ public class WarehouseService : IWarehouseService
                     ProvinceName: request.ProvinceName,
                     GhnShopId: null);
 
-                var patchResult = await ApplyPatchAndSaveAsync(existingWarehouse, patch, checkOnlyIfAddressProvided: true, cancellationToken);
-                if (patchResult.IsFailure)
-                    return patchResult.Error;
+                var applyResult = await ApplyUpdateToEntityAsync(existingWarehouse, patch, checkOnlyIfAddressProvided: true, cancellationToken);
+                if (applyResult.IsFailure)
+                    return applyResult.Error;
+
+                await _dbContext.SaveChangesAsync(cancellationToken);
             }
 
             return new InternalWarehouseResponse(
@@ -114,28 +114,27 @@ public class WarehouseService : IWarehouseService
                 existingWarehouse.CreatedAt);
         }
 
-        var verifiedResult = await EnsureVerifiedAddressAsync(request.ProvinceId, request.DistrictId, request.WardCode, cancellationToken);
-        if (verifiedResult.IsFailure)
-            return verifiedResult.Error;
-
         var effectiveSellerId = request.UserId != Guid.Empty ? request.UserId : request.SellerId;
         var generatedCode = await GenerateUniqueCodeAsync(effectiveSellerId, cancellationToken);
 
-        var warehouse = new Warehouse
-        {
-            Code = generatedCode,
-            Name = request.ShopName.Trim(),
-            SellerId = effectiveSellerId,
-            Address = request.PickupAddress.Trim(),
-            ContactPhone = request.ContactPhone?.Trim(),
-            IsActive = true
-        };
-        warehouse.ApplyLocation(
-            request.ProvinceId,
-            request.DistrictId,
-            request.WardCode,
-            request.ProvinceName ?? verifiedResult.Value?.ProvinceName);
+        var warehouseResult = await BuildVerifiedWarehouseAsync(
+            generatedCode,
+            effectiveSellerId,
+            new WarehousePatch(
+                request.ShopName,
+                request.PickupAddress,
+                request.ContactPhone,
+                request.ProvinceId,
+                request.DistrictId,
+                request.WardCode,
+                request.ProvinceName,
+                GhnShopId: null),
+            cancellationToken);
 
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
+
+        var warehouse = warehouseResult.Value;
         _dbContext.Warehouses.Add(warehouse);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -164,7 +163,12 @@ public class WarehouseService : IWarehouseService
             request.ProvinceName,
             request.GhnShopId);
 
-        return await ApplyPatchAndSaveAsync(warehouseResult.Value, patch, checkOnlyIfAddressProvided: true, cancellationToken);
+        var applyResult = await ApplyUpdateToEntityAsync(warehouseResult.Value, patch, checkOnlyIfAddressProvided: true, cancellationToken);
+        if (applyResult.IsFailure)
+            return applyResult.Error;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return MapToDto(warehouseResult.Value);
     }
 
     public async Task<Result<WarehouseDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -302,7 +306,12 @@ public class WarehouseService : IWarehouseService
             request.ProvinceName,
             GhnShopId: null);
 
-        return await ApplyPatchAndSaveAsync(warehouse, patch, checkOnlyIfAddressProvided: false, cancellationToken);
+        var applyResult = await ApplyUpdateToEntityAsync(warehouse, patch, checkOnlyIfAddressProvided: false, cancellationToken);
+        if (applyResult.IsFailure)
+            return applyResult.Error;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return MapToDto(warehouse);
     }
 
     public async Task<bool> DeleteBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default)
@@ -481,7 +490,36 @@ public class WarehouseService : IWarehouseService
         }
     }
 
-    private async Task<Result<WarehouseDto>> ApplyPatchAndSaveAsync(
+    private async Task<Result<Warehouse>> BuildVerifiedWarehouseAsync(
+        string code,
+        Guid? sellerId,
+        WarehousePatch data,
+        CancellationToken cancellationToken)
+    {
+        var verifiedResult = await EnsureVerifiedAddressAsync(data.ProvinceId, data.DistrictId, data.WardCode, cancellationToken);
+        if (verifiedResult.IsFailure)
+            return verifiedResult.Error;
+
+        var warehouse = new Warehouse
+        {
+            Code = code,
+            Name = (data.Name ?? string.Empty).Trim(),
+            SellerId = sellerId,
+            Address = data.Address?.Trim(),
+            ContactPhone = data.ContactPhone?.Trim(),
+            GhnShopId = data.GhnShopId,
+            IsActive = true
+        };
+        warehouse.ApplyLocation(
+            data.ProvinceId,
+            data.DistrictId,
+            data.WardCode,
+            data.ProvinceName ?? verifiedResult.Value?.ProvinceName);
+
+        return warehouse;
+    }
+
+    private async Task<Result<Warehouse>> ApplyUpdateToEntityAsync(
         Warehouse warehouse,
         WarehousePatch patch,
         bool checkOnlyIfAddressProvided,
@@ -527,8 +565,7 @@ public class WarehouseService : IWarehouseService
                 !string.IsNullOrWhiteSpace(patch.ProvinceName) ? patch.ProvinceName : verified?.ProvinceName);
         }
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return MapToDto(warehouse);
+        return warehouse;
     }
 
     private async Task<string> GenerateUniqueCodeAsync(Guid seedId, CancellationToken cancellationToken)
