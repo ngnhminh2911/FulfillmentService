@@ -39,10 +39,7 @@ public class WarehouseService : IWarehouseService
 
     public async Task<Result<WarehouseDto>> CreateAsync(CreateWarehouseRequest request, Guid? sellerId, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var targetSellerId = sellerId.HasValue && sellerId.Value != Guid.Empty ? sellerId : null;
-        var sellerCheck = await EnsureSellerAvailableAsync(targetSellerId, cancellationToken);
+        var sellerCheck = await EnsureSellerAvailableAsync(sellerId, cancellationToken);
         if (sellerCheck.IsFailure)
             return sellerCheck.Error;
 
@@ -53,7 +50,7 @@ public class WarehouseService : IWarehouseService
 
         var warehouseResult = await BuildVerifiedWarehouseAsync(
             normalizedCode,
-            targetSellerId,
+            sellerId,
             new WarehousePatch(
                 request.Name,
                 request.Address,
@@ -77,8 +74,6 @@ public class WarehouseService : IWarehouseService
 
     public async Task<Result<InternalWarehouseResponse>> CreateInternalAsync(InternalCreateWarehouseRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         var existingWarehouse = await _dbContext.Warehouses
             .FirstOrDefaultAsync(
                 w => w.IsActive && (w.SellerId == request.SellerId || (request.UserId != Guid.Empty && w.SellerId == request.UserId)),
@@ -147,8 +142,6 @@ public class WarehouseService : IWarehouseService
 
     public async Task<Result<WarehouseDto>> UpdateAsync(Guid id, UpdateWarehouseRequest request, Guid currentUserId, bool isAdmin = false, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         var warehouseResult = await GetOwnedWarehouseOrFailureAsync(id, currentUserId, isAdmin, "You do not have permission to update this warehouse.", cancellationToken);
         if (warehouseResult.IsFailure)
             return warehouseResult.Error;
@@ -288,8 +281,6 @@ public class WarehouseService : IWarehouseService
         InternalUpdateSellerWarehouseRequest request,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         var warehouse = await _dbContext.Warehouses
             .FirstOrDefaultAsync(w => w.SellerId == sellerId && w.IsActive, cancellationToken);
 
@@ -419,13 +410,13 @@ public class WarehouseService : IWarehouseService
 
     // ==================== PRIVATE SHARED HELPERS ====================
 
-    private async Task<Result> EnsureSellerAvailableAsync(Guid? effectiveSellerId, CancellationToken cancellationToken)
+    private async Task<Result> EnsureSellerAvailableAsync(Guid? sellerId, CancellationToken cancellationToken)
     {
-        if (!effectiveSellerId.HasValue || effectiveSellerId.Value == Guid.Empty)
+        if (!sellerId.HasValue)
             return Result.Success();
 
         var alreadyExists = await _dbContext.Warehouses
-            .AnyAsync(w => w.SellerId == effectiveSellerId.Value && w.IsActive, cancellationToken);
+            .AnyAsync(w => w.SellerId == sellerId.Value && w.IsActive, cancellationToken);
 
         return alreadyExists
             ? Result.Failure(Error.Validation("SELLER_ALREADY_HAS_WAREHOUSE", "A warehouse is already registered for this seller account."))
