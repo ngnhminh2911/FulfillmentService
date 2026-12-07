@@ -27,4 +27,16 @@ public class Warehouse : BaseEntity<Guid>
     // Navigation
     public ICollection<InventoryItem> InventoryItems { get; set; } = new List<InventoryItem>();
     public ICollection<Shipment> Shipments { get; set; } = new List<Shipment>();
+
+    /// <summary>Updates the coupled GHN province, district and ward fields atomically.</summary>
+    public void ApplyLocation(int? provinceId, int? districtId, string? wardCode, string? provinceName)
+    {
+        ProvinceId = provinceId;
+        DistrictId = districtId;
+        WardCode = wardCode?.Trim();
+        if (!string.IsNullOrWhiteSpace(provinceName))
+        {
+            ProvinceName = provinceName.Trim();
+        }
+    }
 }

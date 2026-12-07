@@ -68,9 +68,10 @@ public sealed class WarehouseAddressVerificationTests
         using var db = NewDb();
         var service = new WarehouseService(db, new AcceptingLocations());
 
-        var act = () => service.CreateInternalAsync(Internal(Guid.NewGuid(), province, district, ward));
+        var result = await service.CreateInternalAsync(Internal(Guid.NewGuid(), province, district, ward));
 
-        (await act.Should().ThrowAsync<BusinessRuleValidationException>()).Which.ErrorCode.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
         (await db.Warehouses.CountAsync()).Should().Be(0);
     }
 
@@ -80,11 +81,11 @@ public sealed class WarehouseAddressVerificationTests
         using var db = NewDb();
         var service = new WarehouseService(db, new AcceptingLocations { Reject = true });
 
-        var act = () => service.CreateInternalAsync(Internal(Guid.NewGuid()));
+        var result = await service.CreateInternalAsync(Internal(Guid.NewGuid()));
 
-        var thrown = (await act.Should().ThrowAsync<BusinessRuleValidationException>()).Which;
-        thrown.ErrorCode.Should().Be("VAL_INVALID_LOCATION");
-        thrown.StatusCode.Should().Be(400);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("VAL_INVALID_LOCATION");
+        result.Error.StatusCode.Should().Be(400);
         (await db.Warehouses.CountAsync()).Should().Be(0);
     }
 
@@ -94,11 +95,11 @@ public sealed class WarehouseAddressVerificationTests
         using var db = NewDb();
         var service = new WarehouseService(db, new AcceptingLocations { SourceDown = true });
 
-        var act = () => service.CreateInternalAsync(Internal(Guid.NewGuid()));
+        var result = await service.CreateInternalAsync(Internal(Guid.NewGuid()));
 
-        var thrown = (await act.Should().ThrowAsync<BusinessRuleValidationException>()).Which;
-        thrown.ErrorCode.Should().Be("LOCATION_SOURCE_UNAVAILABLE");
-        thrown.StatusCode.Should().Be(503);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("LOCATION_SOURCE_UNAVAILABLE");
+        result.Error.StatusCode.Should().Be(503);
         (await db.Warehouses.CountAsync()).Should().Be(0);
     }
 
@@ -120,8 +121,9 @@ public sealed class WarehouseAddressVerificationTests
         (await db.Warehouses.SingleAsync()).Name.Should().Be("New name");
 
         // a ward change with the source down: 503, the old ward stays
-        var act = () => service.UpdateAsync(id, new UpdateWarehouseRequest("New name", WardCode: "20102"), seller);
-        (await act.Should().ThrowAsync<BusinessRuleValidationException>()).Which.StatusCode.Should().Be(503);
+        var wardResult = await service.UpdateAsync(id, new UpdateWarehouseRequest("New name", WardCode: "20102"), seller);
+        wardResult.IsFailure.Should().BeTrue();
+        wardResult.Error.StatusCode.Should().Be(503);
         (await db.Warehouses.SingleAsync()).WardCode.Should().Be("20101");
 
         // a ward change with the source up: the whole chain (the saved province and district plus the new ward) is what was checked
@@ -141,9 +143,10 @@ public sealed class WarehouseAddressVerificationTests
         var id = (await db.Warehouses.SingleAsync()).Id;
         var service = new WarehouseService(db, new AcceptingLocations());
 
-        var act = () => service.UpdateAsync(id, new UpdateWarehouseRequest("Old", WardCode: "20102"), seller);
+        var result = await service.UpdateAsync(id, new UpdateWarehouseRequest("Old", WardCode: "20102"), seller);
 
-        (await act.Should().ThrowAsync<BusinessRuleValidationException>()).Which.ErrorCode.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
     }
 
     // ---- a warehouse that is not confirmed cannot quote or ship

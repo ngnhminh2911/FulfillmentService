@@ -46,11 +46,8 @@ public class WarehousesController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<WarehouseDto>> GetById([FromRoute] Guid id, CancellationToken ct)
-    {
-        var warehouse = await _warehouseService.GetByIdAsync(id, ct);
-        return Ok(warehouse);
-    }
+    public async Task<IActionResult> GetById([FromRoute] Guid id, CancellationToken ct)
+        => (await _warehouseService.GetByIdAsync(id, ct)).ToActionResult(this);
 
     [HttpGet("seller/{sellerId:guid}")]
     public async Task<IActionResult> GetBySellerId([FromRoute] Guid sellerId, CancellationToken ct)
@@ -90,13 +87,10 @@ public class WarehousesController : ControllerBase
 
     [HttpPost("initialize")]
     [RequireRole("admin", "staff")]
-    public async Task<ActionResult<InternalWarehouseResponse>> Initialize(
+    public async Task<IActionResult> Initialize(
         [FromBody] InternalCreateWarehouseRequest request,
         CancellationToken ct)
-    {
-        var response = await _warehouseService.CreateInternalAsync(request, ct);
-        return StatusCode(StatusCodes.Status201Created, response);
-    }
+        => (await _warehouseService.CreateInternalAsync(request, ct)).ToCreatedResult(this);
 
     [HttpPut("seller/{sellerId:guid}")]
     [RequireRole("admin", "staff")]
@@ -104,15 +98,7 @@ public class WarehousesController : ControllerBase
         [FromRoute] Guid sellerId,
         [FromBody] InternalUpdateSellerWarehouseRequest request,
         CancellationToken ct)
-    {
-        var warehouse = await _warehouseService.UpdateBySellerIdAsync(sellerId, request, ct);
-        if (warehouse == null)
-        {
-            return this.NotFoundError("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{sellerId}'.");
-        }
-
-        return Ok(warehouse);
-    }
+        => (await _warehouseService.UpdateBySellerIdAsync(sellerId, request, ct)).ToActionResult(this);
 
     [HttpDelete("seller/{sellerId:guid}")]
     [RequireRole("admin", "staff")]
@@ -140,8 +126,8 @@ public class WarehousesController : ControllerBase
             return errorResult;
         }
 
-        var warehouse = await _warehouseService.CreateAsync(request, userId, ct);
-        return StatusCode(StatusCodes.Status201Created, warehouse);
+        var targetSellerId = ResolveTargetSellerId(userId, request.SellerId);
+        return (await _warehouseService.CreateAsync(request, targetSellerId, ct)).ToCreatedResult(this);
     }
 
     [HttpPut("{id:guid}")]
@@ -156,8 +142,7 @@ public class WarehousesController : ControllerBase
             return errorResult;
         }
 
-        var warehouse = await _warehouseService.UpdateAsync(id, request, userId, this.IsAdmin(), ct);
-        return Ok(warehouse);
+        return (await _warehouseService.UpdateAsync(id, request, userId, this.IsAdmin(), ct)).ToActionResult(this);
     }
 
     [HttpPatch("{id:guid}/status")]
@@ -172,7 +157,11 @@ public class WarehousesController : ControllerBase
             return errorResult;
         }
 
-        var warehouse = await _warehouseService.SetActiveStatusAsync(id, isActive, userId, this.IsAdmin(), ct);
-        return Ok(warehouse);
+        return (await _warehouseService.SetActiveStatusAsync(id, isActive, userId, this.IsAdmin(), ct)).ToActionResult(this);
     }
+
+    private Guid ResolveTargetSellerId(Guid currentUserId, Guid? requestedSellerId)
+        => this.IsAdmin() && requestedSellerId.HasValue && requestedSellerId.Value != Guid.Empty
+            ? requestedSellerId.Value
+            : currentUserId;
 }

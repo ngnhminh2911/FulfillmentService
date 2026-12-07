@@ -1,5 +1,6 @@
 namespace Fulfillment.Application;
 
+using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Fulfillment.Application.Services.Inventory;
 using Fulfillment.Application.Services.Shipment;
@@ -9,6 +10,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
+        services.AddValidatorsFromAssemblyContaining<WarehouseService>();
         services.AddScoped<IShipmentService, ShipmentService>();
         services.AddScoped<Fulfillment.Application.Services.Audit.IAuditSyncSourceService, Fulfillment.Application.Services.Audit.AuditSyncSourceService>();
         services.AddScoped<DeliveryNotificationOutbox>();

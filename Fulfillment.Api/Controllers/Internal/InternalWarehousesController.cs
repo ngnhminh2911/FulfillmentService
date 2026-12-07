@@ -3,8 +3,8 @@ namespace Fulfillment.Api.Controllers.Internal;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Fulfillment.Api.Extensions;
 using Fulfillment.Application.Services.Warehouse;
 
 [ApiController]
@@ -19,13 +19,10 @@ public sealed class InternalWarehousesController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<ActionResult<InternalWarehouseResponse>> CreateInternal(
+    public async Task<IActionResult> CreateInternal(
         [FromBody] InternalCreateWarehouseRequest request,
         CancellationToken cancellationToken)
-    {
-        var response = await _warehouseService.CreateInternalAsync(request, cancellationToken);
-        return StatusCode(StatusCodes.Status201Created, response);
-    }
+        => (await _warehouseService.CreateInternalAsync(request, cancellationToken)).ToCreatedResult(this);
 
     [HttpGet("seller/{sellerId:guid}")]
     public async Task<ActionResult<WarehouseDto>> GetBySellerId(
@@ -41,18 +38,11 @@ public sealed class InternalWarehousesController : ControllerBase
     }
 
     [HttpPut("seller/{sellerId:guid}")]
-    public async Task<ActionResult<WarehouseDto>> UpdateBySellerId(
+    public async Task<IActionResult> UpdateBySellerId(
         [FromRoute] Guid sellerId,
         [FromBody] InternalUpdateSellerWarehouseRequest request,
         CancellationToken cancellationToken)
-    {
-        var warehouse = await _warehouseService.UpdateBySellerIdAsync(sellerId, request, cancellationToken);
-        if (warehouse == null)
-        {
-            return NotFound(new { errorCode = "WAREHOUSE_NOT_FOUND", message = $"No active warehouse found for seller '{sellerId}'." });
-        }
-        return Ok(warehouse);
-    }
+        => (await _warehouseService.UpdateBySellerIdAsync(sellerId, request, cancellationToken)).ToActionResult(this);
 
     [HttpDelete("seller/{sellerId:guid}")]
     public async Task<IActionResult> DeleteBySellerId(
