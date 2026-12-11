@@ -27,7 +27,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             .AsNoTracking()
             .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken);
 
-        return item == null ? null : InventoryHelpers.ToResponse(item);
+        return item == null ? null : InventoryMapper.ToResponse(item);
     }
 
     public async Task<IReadOnlyList<InventoryItemResponse>> GetByListSkuAsync(IReadOnlyList<Guid> skuIds, CancellationToken cancellationToken = default)
@@ -44,7 +44,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             .Where(i => distinctSkuIds.Contains(i.SkuId))
             .ToListAsync(cancellationToken);
 
-        return items.Select(InventoryHelpers.ToResponse).ToList();
+        return items.Select(InventoryMapper.ToResponse).ToList();
     }
 
     public async Task<IReadOnlyList<LowStockAlertItemResponse>> GetLowStockAlertsAsync(
@@ -154,7 +154,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
         var pagedItems = sortedQuery
             .Skip((safePage - 1) * safePageSize)
             .Take(safePageSize)
-            .Select(i => InventoryHelpers.ToResponse(i))
+            .Select(i => InventoryMapper.ToResponse(i))
             .ToList();
 
         var pagedData = new PagedData<InventoryItemResponse>(
@@ -187,18 +187,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
             .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        return ledgers.Select(l => new InventoryLedgerResponse(
-            l.Id,
-            skuId,
-            l.MovementType,
-            l.Quantity,
-            l.ReservationId,
-            l.ReferenceType,
-            l.ReferenceId,
-            l.Note,
-            l.CreatedAt,
-            item.WarehouseId,
-            item.Warehouse?.Name)).ToList();
+        return ledgers.Select(l => InventoryMapper.ToLedgerResponse(l, skuId, item.WarehouseId, item.Warehouse?.Name)).ToList();
     }
 
     public async Task<InventoryLedgerPagedResponse> GetLedgersAsync(
@@ -287,16 +276,9 @@ public sealed class InventoryQueryService : IInventoryQueryService
             .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        return ledgers.Select(l => new InventoryLedgerResponse(
-            l.Id,
+        return ledgers.Select(l => InventoryMapper.ToLedgerResponse(
+            l,
             l.InventoryItem!.SkuId,
-            l.MovementType,
-            l.Quantity,
-            l.ReservationId,
-            l.ReferenceType,
-            l.ReferenceId,
-            l.Note,
-            l.CreatedAt,
             l.InventoryItem.WarehouseId,
             l.InventoryItem.Warehouse?.Name)).ToList();
     }

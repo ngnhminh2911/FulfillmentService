@@ -14,7 +14,7 @@ using Fulfillment.Infrastructure.Persistence;
 public class InventoryLedgerTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
-    private readonly InventoryAppService _service;
+    private readonly InventoryStockService _service;
     private readonly InventoryQueryService _queryService;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _skuId = Guid.NewGuid();
@@ -26,7 +26,7 @@ public class InventoryLedgerTests : IDisposable
             .Options;
 
         _dbContext = new AppDbContext(options);
-        _service = new InventoryAppService(_dbContext);
+        _service = new InventoryStockService(_dbContext);
         _queryService = new InventoryQueryService(_dbContext);
 
         // Seed 1 warehouse and 1 inventory item

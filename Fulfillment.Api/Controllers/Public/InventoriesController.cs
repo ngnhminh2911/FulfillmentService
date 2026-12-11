@@ -14,13 +14,13 @@ using Fulfillment.Application.Services.Inventory;
 [Route("api/v1/inventories")]
 public sealed class InventoriesController : ControllerBase
 {
-    private readonly IInventoryAppService _inventoryAppService;
+    private readonly IInventoryStockService _inventoryAppService;
     private readonly IInventoryQueryService _inventoryQueryService;
     private readonly IInventoryImportService _inventoryImportService;
     private readonly IInventoryExportService _inventoryExportService;
 
     public InventoriesController(
-        IInventoryAppService inventoryAppService,
+        IInventoryStockService inventoryAppService,
         IInventoryQueryService inventoryQueryService,
         IInventoryImportService inventoryImportService,
         IInventoryExportService inventoryExportService)

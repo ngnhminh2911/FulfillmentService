@@ -33,7 +33,7 @@ public class InventoryPartialReleaseTests
         db.InventoryItems.AddRange(item1, item2);
         await db.SaveChangesAsync();
 
-        var service = new InventoryAppService(db);
+        var service = new InventoryReservationService(db);
 
         var refId = "ORDER_TEST_001";
         await service.CreateReservationAsync(new CreateReservationRequest(
@@ -72,7 +72,7 @@ public class InventoryPartialReleaseTests
     public async Task ReleasePartialReservation_WhenAlreadyReleased_ShouldReturnIdempotentOk()
     {
         using var db = CreateDbContext();
-        var service = new InventoryAppService(db);
+        var service = new InventoryReservationService(db);
 
         var releaseRequest = new ReleaseReservationItemsRequest(
             SubOrderId: Guid.NewGuid(),
@@ -97,7 +97,7 @@ public class InventoryPartialReleaseTests
         db.InventoryItems.Add(item);
         await db.SaveChangesAsync();
 
-        var service = new InventoryAppService(db);
+        var service = new InventoryReservationService(db);
 
         var ref1 = "ORDER_BATCH_1";
         var ref2 = "ORDER_BATCH_2";
@@ -136,7 +136,7 @@ public class InventoryPartialReleaseTests
         db.InventoryItems.AddRange(item1, item2);
         await db.SaveChangesAsync();
 
-        var service = new InventoryAppService(db);
+        var service = new InventoryReservationService(db);
         var orderId = Guid.NewGuid().ToString();
 
         // 1. Place order -> Hold reduces TotalQuantity and increases ReservedQuantity

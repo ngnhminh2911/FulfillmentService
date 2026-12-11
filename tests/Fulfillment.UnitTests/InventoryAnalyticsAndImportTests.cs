@@ -18,7 +18,7 @@ using Fulfillment.Infrastructure.Persistence;
 public class InventoryAnalyticsAndImportTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
-    private readonly InventoryAppService _service;
+    private readonly InventoryStockService _service;
     private readonly InventoryQueryService _queryService;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _sellerId = Guid.NewGuid();
@@ -83,7 +83,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
         );
 
         _dbContext.SaveChanges();
-        _service = new InventoryAppService(_dbContext);
+        _service = new InventoryStockService(_dbContext);
         _queryService = new InventoryQueryService(_dbContext);
     }
 

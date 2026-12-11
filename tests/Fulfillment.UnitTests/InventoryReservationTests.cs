@@ -16,7 +16,7 @@ using Fulfillment.Infrastructure.Persistence;
 public class InventoryReservationTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
-    private readonly InventoryAppService _service;
+    private readonly InventoryReservationService _service;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _sku1 = Guid.NewGuid();
     private readonly Guid _sku2 = Guid.NewGuid();
@@ -28,7 +28,7 @@ public class InventoryReservationTests : IDisposable
             .Options;
 
         _dbContext = new AppDbContext(options);
-        _service = new InventoryAppService(_dbContext);
+        _service = new InventoryReservationService(_dbContext);
 
         // Seed 2 inventory items
         _dbContext.InventoryItems.AddRange(

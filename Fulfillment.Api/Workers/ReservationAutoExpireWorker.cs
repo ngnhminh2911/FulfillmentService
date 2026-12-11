@@ -33,7 +33,7 @@ public sealed class ReservationAutoExpireWorker : BackgroundService
             try
             {
                 using var scope = _serviceProvider.CreateScope();
-                var inventoryService = scope.ServiceProvider.GetRequiredService<IInventoryAppService>();
+                var inventoryService = scope.ServiceProvider.GetRequiredService<IInventoryReservationService>();
 
                 var expiredCount = await inventoryService.AutoExpireReservationsAsync(stoppingToken);
                 if (expiredCount > 0)

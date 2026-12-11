@@ -6,13 +6,23 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Constants;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Domain.Exceptions;
 
-public sealed partial class InventoryAppService
+public sealed class InventoryReservationService : IInventoryReservationService
 {
-    private sealed record AggregatedReservationItem(Guid SkuId, int Quantity);
+    private readonly IFulfillmentDbContext _dbContext;
+    private readonly IConcurrencyLockService? _lockService;
+
+    public InventoryReservationService(
+        IFulfillmentDbContext dbContext,
+        IConcurrencyLockService? lockService = null)
+    {
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _lockService = lockService;
+    }
 
     public async Task<InventoryReservationResponse> CreateReservationAsync(CreateReservationRequest request, CancellationToken cancellationToken = default)
     {
@@ -36,7 +46,7 @@ public sealed partial class InventoryAppService
             return await MapToReservationResponseAsync(existing, cancellationToken);
         }
 
-        var aggregatedRequests = AggregateReservationItems(request.Items);
+        var aggregatedRequests = InventoryMapper.AggregateReservationItems(request.Items);
         var skuIds = aggregatedRequests.Select(x => x.SkuId).ToArray();
         var itemMap = await GetInventoryItemMapBySkuIdsAsync(skuIds, cancellationToken);
 
@@ -73,7 +83,7 @@ public sealed partial class InventoryAppService
         }
 
         var reservation = InventoryReservation.Create(request.ReferenceId, request.HoldMinutes);
-        var reservationItems = HoldStockAndCreateReservationItems(reservation.Id, aggregatedRequests, itemMap);
+        var reservationItems = InventoryMapper.HoldStockAndCreateReservationItems(reservation.Id, aggregatedRequests, itemMap);
         reservation.ReservationItems = reservationItems;
 
         _dbContext.InventoryReservations.Add(reservation);
@@ -379,14 +389,6 @@ public sealed partial class InventoryAppService
         return new BatchReleaseReservationsResponse(reservations.Count, request.ReferenceIds.Count - reservations.Count);
     }
 
-    private static List<AggregatedReservationItem> AggregateReservationItems(IReadOnlyList<ReserveInventoryItemRequest> items)
-    {
-        return [.. items
-            .GroupBy(x => x.SkuId)
-            .Select(g => new AggregatedReservationItem(g.Key, g.Sum(x => x.Quantity)))
-            .OrderBy(x => x.SkuId)];
-    }
-
     private async Task<Dictionary<Guid, InventoryItem>> GetInventoryItemMapBySkuIdsAsync(
         IReadOnlyCollection<Guid> skuIds,
         CancellationToken cancellationToken)
@@ -398,32 +400,6 @@ public sealed partial class InventoryAppService
         return items
             .GroupBy(i => i.SkuId)
             .ToDictionary(g => g.Key, g => g.First());
-    }
-
-    private static List<InventoryReservationItem> HoldStockAndCreateReservationItems(
-        Guid reservationId,
-        IReadOnlyList<AggregatedReservationItem> requests,
-        Dictionary<Guid, InventoryItem> itemMap)
-    {
-        var reservationItems = new List<InventoryReservationItem>(requests.Count);
-
-        foreach (var req in requests)
-        {
-            var item = itemMap[req.SkuId];
-            item.Hold(req.Quantity);
-
-            reservationItems.Add(new InventoryReservationItem
-            {
-                Id = Guid.NewGuid(),
-                ReservationId = reservationId,
-                InventoryItemId = item.Id,
-                Quantity = req.Quantity,
-                CreatedAt = DateTimeOffset.UtcNow,
-                UpdatedAt = DateTimeOffset.UtcNow
-            });
-        }
-
-        return reservationItems;
     }
 
     /// <summary>
@@ -482,18 +458,6 @@ public sealed partial class InventoryAppService
             .ToListAsync(cancellationToken);
 
         var idToSku = items.ToDictionary(i => i.Id, i => i.SkuId);
-
-        var itemResponses = r.ReservationItems
-            .Select(ri => new InventoryReservationItemResponse(
-                idToSku.TryGetValue(ri.InventoryItemId, out var sku) ? sku : Guid.Empty,
-                ri.Quantity))
-            .ToList();
-
-        return new InventoryReservationResponse(
-            r.Id,
-            r.ReferenceId,
-            r.ExpiresAt,
-            r.CreatedAt,
-            itemResponses);
+        return InventoryMapper.ToReservationResponse(r, idToSku);
     }
 }

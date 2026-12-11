@@ -5,17 +5,27 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
+using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Domain.Enums;
 using Fulfillment.Domain.Exceptions;
+using Microsoft.EntityFrameworkCore;
 
-public sealed partial class InventoryAppService
+public sealed class InventoryStockService : IInventoryStockService
 {
-    public async Task<InventoryItemResponse> DeclareInventoryAsync(DeclareInventoryRequest request, CancellationToken cancellationToken = default)
+    private readonly IFulfillmentDbContext _dbContext;
+    private readonly IConcurrencyLockService? _lockService;
+
+    public InventoryStockService(
+        IFulfillmentDbContext dbContext,
+        IConcurrencyLockService? lockService = null)
     {
-        return await DeclareInventoryAsync(request, Guid.Empty, isAdmin: true, cancellationToken);
+        _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _lockService = lockService;
     }
+
+    public Task<InventoryItemResponse> DeclareInventoryAsync(DeclareInventoryRequest request, CancellationToken cancellationToken = default)
+        => DeclareInventoryAsync(request, Guid.Empty, isAdmin: true, cancellationToken);
 
     public async Task<InventoryItemResponse> DeclareInventoryAsync(DeclareInventoryRequest request, Guid currentUserId, bool isAdmin = false, CancellationToken cancellationToken = default)
     {
@@ -37,7 +47,7 @@ public sealed partial class InventoryAppService
 
         if (existing != null)
         {
-            return MapToResponse(existing);
+            return InventoryMapper.ToResponse(existing);
         }
 
         var item = InventoryItem.Create(request.SkuId, request.WarehouseId, request.Quantity);
@@ -58,13 +68,11 @@ public sealed partial class InventoryAppService
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return MapToResponse(item);
+        return InventoryMapper.ToResponse(item);
     }
 
-    public async Task<AdjustInventoryResponse> AdjustInventoryAsync(AdjustInventoryRequest request, CancellationToken cancellationToken = default)
-    {
-        return await AdjustInventoryAsync(request, Guid.Empty, isAdmin: true, cancellationToken);
-    }
+    public Task<AdjustInventoryResponse> AdjustInventoryAsync(AdjustInventoryRequest request, CancellationToken cancellationToken = default)
+        => AdjustInventoryAsync(request, Guid.Empty, isAdmin: true, cancellationToken);
 
     public async Task<AdjustInventoryResponse> AdjustInventoryAsync(AdjustInventoryRequest request, Guid currentUserId, bool isAdmin = false, CancellationToken cancellationToken = default)
     {
@@ -80,22 +88,15 @@ public sealed partial class InventoryAppService
             ? await _dbContext.InventoryItems.FirstOrDefaultAsync(i => i.SkuId == request.SkuId && i.WarehouseId == warehouse.Id, cancellationToken)
             : await _dbContext.InventoryItems.FirstOrDefaultAsync(i => i.SkuId == request.SkuId, cancellationToken);
 
-        var (item, ledger) = ApplyAdjustment(existingItem, warehouse, request.SkuId, request.Type, request.Quantity, request.Note);
+        var (item, ledger) = ApplyAdjustment(existingItem, request.SkuId, request.Type, request.Quantity, request.Note);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return new AdjustInventoryResponse(
-            item.SkuId,
-            item.TotalQuantity,
-            item.ReservedQuantity,
-            item.AvailableQuantity ?? 0,
-            ledger.Id);
+        return InventoryMapper.ToAdjustResponse(item, ledger.Id);
     }
 
-    public async Task<BatchAdjustInventoryResponse> BatchAdjustInventoryAsync(BatchAdjustInventoryRequest request, CancellationToken cancellationToken = default)
-    {
-        return await BatchAdjustInventoryAsync(request, Guid.Empty, isAdmin: true, cancellationToken);
-    }
+    public Task<BatchAdjustInventoryResponse> BatchAdjustInventoryAsync(BatchAdjustInventoryRequest request, CancellationToken cancellationToken = default)
+        => BatchAdjustInventoryAsync(request, Guid.Empty, isAdmin: true, cancellationToken);
 
     public async Task<BatchAdjustInventoryResponse> BatchAdjustInventoryAsync(BatchAdjustInventoryRequest request, Guid currentUserId, bool isAdmin = false, CancellationToken cancellationToken = default)
     {
@@ -136,7 +137,7 @@ public sealed partial class InventoryAppService
             itemsBySku.TryGetValue(entry.SkuId, out var existingItem);
             var effectiveNote = !string.IsNullOrWhiteSpace(entry.Note) ? entry.Note : request.Note;
 
-            var (item, ledger) = ApplyAdjustment(existingItem, warehouse, entry.SkuId, entry.Type, entry.Quantity, effectiveNote);
+            var (item, ledger) = ApplyAdjustment(existingItem, entry.SkuId, entry.Type, entry.Quantity, effectiveNote);
             itemsBySku[entry.SkuId] = item;
 
             if (resolvedWarehouseId == Guid.Empty)
@@ -144,12 +145,7 @@ public sealed partial class InventoryAppService
                 resolvedWarehouseId = item.WarehouseId;
             }
 
-            responses.Add(new AdjustInventoryResponse(
-                item.SkuId,
-                item.TotalQuantity,
-                item.ReservedQuantity,
-                item.AvailableQuantity ?? 0,
-                ledger.Id));
+            responses.Add(InventoryMapper.ToAdjustResponse(item, ledger.Id));
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -158,6 +154,58 @@ public sealed partial class InventoryAppService
             resolvedWarehouseId,
             responses.Count,
             responses);
+    }
+
+    public async Task<InventoryItemResponse> UpdateThresholdAsync(
+        Guid skuId,
+        UpdateStockThresholdRequest request,
+        Guid currentUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var item = await _dbContext.InventoryItems
+            .Include(i => i.Warehouse)
+            .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken)
+            ?? throw new EntityNotFoundException("INVENTORY_NOT_FOUND", "InventoryItem for SKU", skuId);
+
+        if (!isAdmin && currentUserId != Guid.Empty && item.Warehouse?.SellerId != currentUserId)
+        {
+            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to configure stock thresholds for this item.", 403);
+        }
+
+        item.MinStockThreshold = request.MinStockThreshold;
+        if (request.IsLowStockAlertEnabled.HasValue)
+        {
+            item.IsLowStockAlertEnabled = request.IsLowStockAlertEnabled.Value;
+        }
+        item.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return InventoryMapper.ToResponse(item);
+    }
+
+    public async Task<InventoryLedgerResponse> RecordLedgerEntryAsync(RecordLedgerRequest request, CancellationToken cancellationToken = default)
+    {
+        var item = await _dbContext.InventoryItems
+            .Include(i => i.Warehouse)
+            .FirstOrDefaultAsync(i => i.SkuId == request.SkuId, cancellationToken)
+            ?? throw new EntityNotFoundException("INVENTORY_NOT_FOUND", "InventoryItem for SKU", request.SkuId);
+
+        var ledger = InventoryLedger.Create(
+            item.Id,
+            request.MovementType,
+            request.Quantity,
+            referenceType: request.ReferenceType,
+            referenceId: request.ReferenceId,
+            note: request.Note,
+            reservationId: request.ReservationId);
+
+        _dbContext.InventoryLedgers.Add(ledger);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return InventoryMapper.ToLedgerResponse(ledger, request.SkuId, item.WarehouseId, item.Warehouse?.Name);
     }
 
     private async Task<Warehouse?> ResolveWarehouseForAdjustmentAsync(
@@ -192,19 +240,14 @@ public sealed partial class InventoryAppService
 
     private (InventoryItem Item, InventoryLedger Ledger) ApplyAdjustment(
         InventoryItem? existingItem,
-        Warehouse? warehouse,
         Guid skuId,
         InventoryAdjustmentType type,
         int quantity,
         string? note)
     {
-        var item = existingItem;
-        if (item == null)
-        {
-            throw new BusinessRuleValidationException(
-                "SKU_NOT_INITIALIZED",
-                $"SKU '{skuId}' has not been declared or approved by CatalogService.");
-        }
+        var item = existingItem ?? throw new BusinessRuleValidationException(
+            "SKU_NOT_INITIALIZED",
+            $"SKU '{skuId}' has not been declared or approved by CatalogService.");
 
         item.Adjust(quantity);
 
@@ -238,35 +281,5 @@ public sealed partial class InventoryAppService
         {
             throw new BusinessRuleValidationException("Quantity for ADJUST cannot be zero.");
         }
-    }
-
-    public async Task<InventoryItemResponse> UpdateThresholdAsync(
-        Guid skuId,
-        UpdateStockThresholdRequest request,
-        Guid currentUserId,
-        bool isAdmin = false,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var item = await _dbContext.InventoryItems
-            .Include(i => i.Warehouse)
-            .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken)
-            ?? throw new EntityNotFoundException("INVENTORY_NOT_FOUND", "InventoryItem for SKU", skuId);
-
-        if (!isAdmin && currentUserId != Guid.Empty && item.Warehouse?.SellerId != currentUserId)
-        {
-            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to configure stock thresholds for this item.", 403);
-        }
-
-        item.MinStockThreshold = request.MinStockThreshold;
-        if (request.IsLowStockAlertEnabled.HasValue)
-        {
-            item.IsLowStockAlertEnabled = request.IsLowStockAlertEnabled.Value;
-        }
-        item.UpdatedAt = DateTimeOffset.UtcNow;
-
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return MapToResponse(item);
     }
 }

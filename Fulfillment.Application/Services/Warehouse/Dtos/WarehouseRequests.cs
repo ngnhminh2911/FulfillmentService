@@ -67,19 +67,6 @@ public sealed record InternalCreateWarehouseRequest(
     [property: JsonPropertyName("province_name")]
     string? ProvinceName = null);
 
-public sealed record InternalWarehouseResponse(
-    [property: JsonPropertyName("warehouse_id")]
-    Guid WarehouseId,
-
-    [property: JsonPropertyName("seller_id")]
-    Guid SellerId,
-
-    [property: JsonPropertyName("status")]
-    string Status,
-
-    [property: JsonPropertyName("created_at")]
-    DateTimeOffset CreatedAt);
-
 public sealed record InternalUpdateSellerWarehouseRequest(
     [property: JsonPropertyName("shop_name")]
     string? ShopName,

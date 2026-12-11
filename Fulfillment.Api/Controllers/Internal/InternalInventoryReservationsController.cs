@@ -10,9 +10,9 @@ using Fulfillment.Application.Services.Inventory;
 [Route("api/v1/internal/inventories/reservations")]
 public sealed class InternalInventoryReservationsController : ControllerBase
 {
-    private readonly IInventoryAppService _inventoryAppService;
+    private readonly IInventoryReservationService _inventoryAppService;
 
-    public InternalInventoryReservationsController(IInventoryAppService inventoryAppService)
+    public InternalInventoryReservationsController(IInventoryReservationService inventoryAppService)
     {
         _inventoryAppService = inventoryAppService;
     }

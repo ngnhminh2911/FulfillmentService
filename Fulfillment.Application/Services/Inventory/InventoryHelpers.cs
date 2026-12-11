@@ -12,21 +12,6 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class InventoryHelpers
 {
-    public static InventoryItemResponse ToResponse(InventoryItem item) =>
-        new InventoryItemResponse(
-            item.Id,
-            item.SkuId,
-            item.WarehouseId,
-            item.TotalQuantity,
-            item.ReservedQuantity,
-            item.AvailableQuantity ?? item.TotalQuantity,
-            item.UpdatedAt,
-            item.SoldQuantity,
-            item.MinStockThreshold,
-            item.IsLowStockAlertEnabled,
-            item.IsLowStock,
-            item.LastMovementAt);
-
     public static async Task<Guid> ResolveEffectiveWarehouseIdAsync(
         IFulfillmentDbContext dbContext,
         Guid? requestedWarehouseId,

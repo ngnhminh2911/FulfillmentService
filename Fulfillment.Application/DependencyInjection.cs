@@ -17,7 +17,8 @@ public static class DependencyInjection
         services.AddScoped<DeliveryNotificationOutbox>();
         services.AddScoped<IWarehouseService, WarehouseService>();
         services.AddScoped<IWarehouseQueryService, WarehouseQueryService>();
-        services.AddScoped<IInventoryAppService, InventoryAppService>();
+        services.AddScoped<IInventoryStockService, InventoryStockService>();
+        services.AddScoped<IInventoryReservationService, InventoryReservationService>();
         services.AddScoped<IInventoryQueryService, InventoryQueryService>();
         services.AddScoped<IInventoryImportService, InventoryImportService>();
         services.AddScoped<IInventoryExportService, InventoryExportService>();
