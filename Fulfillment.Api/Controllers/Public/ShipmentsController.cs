@@ -33,7 +33,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var result = await _shipmentQueryService.ListShipmentsAsync(request, userId, this.IsAdmin() || this.IsStaff(), ct);
-        return Ok(result);
+        return result.ToActionResult(this);
     }
 
     /// <summary>
@@ -48,7 +48,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var result = await _shipmentService.CancelShipmentAsync(id, request?.Reason, userId, this.IsAdmin(), ct);
-        return Ok(result);
+        return result.ToActionResult(this);
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var result = await _shipmentService.GetPrintLabelAsync(id, pageSize, userId, this.IsAdmin(), ct);
-        return Ok(result);
+        return result.ToActionResult(this);
     }
 
     /// <summary>
@@ -136,56 +136,56 @@ public class ShipmentsController : ControllerBase
     /// <summary>Gets shipment details by shipment ID.</summary>
     [HttpGet("{id:guid}")]
     [RequireRole("buyer", "seller", "admin", "staff")]
-    public async Task<ActionResult<ShipmentDto>> GetById([FromRoute] Guid id, CancellationToken ct)
+    public async Task<IActionResult> GetById([FromRoute] Guid id, CancellationToken ct)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentQueryService.GetByIdAsync(id, userId, isAdminOrStaff, ct);
-        return Ok(shipment);
+        var result = await _shipmentQueryService.GetByIdAsync(id, userId, isAdminOrStaff, ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>Gets shipment details by tracking number.</summary>
     [HttpGet("tracking/{trackingNumber}")]
     [RequireRole("buyer", "seller", "admin", "staff")]
-    public async Task<ActionResult<ShipmentDto>> GetByTrackingNumber([FromRoute] string trackingNumber, CancellationToken ct)
+    public async Task<IActionResult> GetByTrackingNumber([FromRoute] string trackingNumber, CancellationToken ct)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentQueryService.GetByTrackingNumberAsync(trackingNumber, userId, isAdminOrStaff, ct);
-        return Ok(shipment);
+        var result = await _shipmentQueryService.GetByTrackingNumberAsync(trackingNumber, userId, isAdminOrStaff, ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>Gets shipment details by order ID.</summary>
     [HttpGet("order/{orderId:guid}")]
     [RequireRole("buyer", "seller", "admin", "staff")]
-    public async Task<ActionResult<ShipmentDto>> GetByOrderId([FromRoute] Guid orderId, CancellationToken ct)
+    public async Task<IActionResult> GetByOrderId([FromRoute] Guid orderId, CancellationToken ct)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentQueryService.GetByOrderIdAsync(orderId, userId, isAdminOrStaff, ct);
-        return Ok(shipment);
+        var result = await _shipmentQueryService.GetByOrderIdAsync(orderId, userId, isAdminOrStaff, ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>Gets shipment details by sub-order or auction-order ID.</summary>
     [HttpGet("sub-orders/{subOrderId:guid}")]
     [RequireRole("buyer", "seller", "admin", "staff")]
-    public async Task<ActionResult<ShipmentDto>> GetBySubOrderId([FromRoute] Guid subOrderId, CancellationToken ct)
+    public async Task<IActionResult> GetBySubOrderId([FromRoute] Guid subOrderId, CancellationToken ct)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentQueryService.GetByOrderIdAsync(subOrderId, userId, isAdminOrStaff, ct);
-        return Ok(shipment);
+        var result = await _shipmentQueryService.GetByOrderIdAsync(subOrderId, userId, isAdminOrStaff, ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>Synchronizes latest shipment status directly from GHN carrier gateway.</summary>
     [HttpPost("{id:guid}/sync-status")]
     [RequireRole("seller", "admin", "staff")]
-    public async Task<ActionResult<ShipmentDto>> SyncStatus([FromRoute] Guid id, CancellationToken ct)
+    public async Task<IActionResult> SyncStatus([FromRoute] Guid id, CancellationToken ct)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var shipment = await _shipmentService.SyncStatusAsync(id, userId, isAdminOrStaff, ct);
-        return Ok(shipment);
+        var result = await _shipmentService.SyncStatusAsync(id, userId, isAdminOrStaff, ct);
+        return result.ToActionResult(this);
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ public class ShipmentsController : ControllerBase
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var result = await _shipmentService.ConfirmReturnAsync(orderId, userId, this.IsAdmin(), ct);
-        return Ok(result);
+        return result.ToActionResult(this);
     }
 
     /// <summary>
@@ -214,6 +214,6 @@ public class ShipmentsController : ControllerBase
         CancellationToken ct)
     {
         var result = await _shipmentService.SimulateShipperStatusAsync(request, trackingNumber, ct);
-        return Ok(result);
+        return result.ToActionResult(this);
     }
 }

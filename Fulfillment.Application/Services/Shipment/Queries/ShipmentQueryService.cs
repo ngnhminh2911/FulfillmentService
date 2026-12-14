@@ -6,10 +6,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Common.Models;
-using Fulfillment.Application.Exceptions;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Enums;
-using Fulfillment.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 public sealed class ShipmentQueryService : IShipmentQueryService
@@ -21,13 +20,14 @@ public sealed class ShipmentQueryService : IShipmentQueryService
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
-    public async Task<ShipmentDto> GetByTrackingNumberAsync(
+    public async Task<Result<ShipmentDto>> GetByTrackingNumberAsync(
         string trackingNumber,
         Guid currentUserId = default,
         bool isAdminOrStaff = false,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(trackingNumber);
+        if (string.IsNullOrWhiteSpace(trackingNumber))
+            return Error.Validation("VAL_INVALID_INPUT", "Tracking number is required.");
 
         var trimmed = trackingNumber.Trim();
         var trimmedLower = trimmed.ToLowerInvariant();
@@ -44,15 +44,12 @@ public sealed class ShipmentQueryService : IShipmentQueryService
                 (s.SubOrderNo != null && s.SubOrderNo.ToLower() == trimmedLower) ||
                 (s.ClientOrderCode != null && s.ClientOrderCode.ToLower() == trimmedLower) ||
                 (isGuid && (s.OrderId == lookupGuid || s.Id == lookupGuid)),
-                cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", trackingNumber);
+                cancellationToken);
 
-        ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
-
-        return ShipmentMapper.ToDto(shipment);
+        return ToAuthorizedDto(shipment, trackingNumber, currentUserId, isAdminOrStaff);
     }
 
-    public async Task<ShipmentDto> GetByOrderIdAsync(
+    public async Task<Result<ShipmentDto>> GetByOrderIdAsync(
         Guid orderId,
         Guid currentUserId = default,
         bool isAdminOrStaff = false,
@@ -63,15 +60,12 @@ public sealed class ShipmentQueryService : IShipmentQueryService
             .Include(s => s.Items)
             .Include(s => s.Events)
             .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", orderId);
+            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken);
 
-        ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
-
-        return ShipmentMapper.ToDto(shipment);
+        return ToAuthorizedDto(shipment, orderId, currentUserId, isAdminOrStaff);
     }
 
-    public async Task<ShipmentDto> GetByIdAsync(
+    public async Task<Result<ShipmentDto>> GetByIdAsync(
         Guid shipmentId,
         Guid currentUserId = default,
         bool isAdminOrStaff = false,
@@ -82,21 +76,30 @@ public sealed class ShipmentQueryService : IShipmentQueryService
             .Include(s => s.Items)
             .Include(s => s.Events)
             .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", shipmentId);
+            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken);
 
-        ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
-
-        return ShipmentMapper.ToDto(shipment);
+        return ToAuthorizedDto(shipment, shipmentId, currentUserId, isAdminOrStaff);
     }
 
-    public async Task<PagedData<ShipmentDto>> ListShipmentsAsync(
+    private static Result<ShipmentDto> ToAuthorizedDto(
+        Domain.Entities.Shipment? shipment,
+        object identifier,
+        Guid currentUserId,
+        bool isAdminOrStaff)
+    {
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment '{identifier}' was not found.");
+
+        var access = ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
+        return access.IsFailure ? access.Error : ShipmentMapper.ToDto(shipment);
+    }
+
+    public async Task<Result<PagedData<ShipmentDto>>> ListShipmentsAsync(
         ShipmentFilterRequest request,
         Guid currentUserId,
         bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
 
         var query = _dbContext.Shipments
             .AsNoTracking()
@@ -161,7 +164,7 @@ public sealed class ShipmentQueryService : IShipmentQueryService
                 }
                 else
                 {
-                    throw new BusinessRuleValidationException("VAL_INVALID_STATUS", $"Invalid shipment status '{token}'.", 400);
+                    return Error.Validation("VAL_INVALID_STATUS", $"Invalid shipment status '{token}'.");
                 }
             }
 

@@ -2,6 +2,7 @@ namespace Fulfillment.Api.Controllers.Public;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -39,19 +40,14 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
         var isStrictAdmin = this.HasRole("admin") || this.HasRole("administrator");
         var isStaff = this.HasRole("staff") || this.HasRole("support_staff");
         if (isStaff && !isStrictAdmin && request.Quantity != 0)
-        {
             return this.BadRequestError("VAL_INVALID_INPUT", "Staff may initialize inventory with quantity 0 only.");
-        }
 
-        var result = await _inventoryAppService.DeclareInventoryAsync(request, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryAppService.DeclareInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Adjusts inventory balance for a product SKU (Intake or Adjust).</summary>
@@ -62,12 +58,9 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var result = await _inventoryAppService.AdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryAppService.AdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Adjusts inventory balances for multiple product SKUs in one atomic batch (Intake or Adjust).</summary>
@@ -78,38 +71,24 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var result = await _inventoryAppService.BatchAdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryAppService.BatchAdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Retrieves inventory balance by SKU ID.</summary>
     [HttpGet("{skuId:guid}")]
-    public async Task<ActionResult<InventoryItemResponse>> GetBySkuId(
+    public async Task<IActionResult> GetBySkuId(
         [FromRoute] Guid skuId,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryQueryService.GetBySkuIdAsync(skuId, cancellationToken);
-        if (result == null)
-        {
-            return NotFound();
-        }
-
-        return Ok(result);
-    }
+        => (await _inventoryQueryService.GetBySkuIdAsync(skuId, cancellationToken)).ToActionResult(this);
 
     /// <summary>Retrieves inventory balances for a list of SKU IDs.</summary>
     [HttpPost("by-skus")]
-    public async Task<ActionResult<IReadOnlyList<InventoryItemResponse>>> GetByListSku(
+    public async Task<IActionResult> GetByListSku(
         [FromBody] IReadOnlyList<Guid> skuIds,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryQueryService.GetByListSkuAsync(skuIds, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryQueryService.GetByListSkuAsync(skuIds, cancellationToken)).ToActionResult(this);
 
     /// <summary>Retrieves paginated and filtered inventory transaction ledgers with audit summary.</summary>
     [HttpGet("ledgers")]
@@ -119,12 +98,9 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var result = await _inventoryQueryService.GetLedgersAsync(request, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryQueryService.GetLedgersAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Exports filtered inventory transaction ledgers to an Excel file (.xlsx).</summary>
@@ -135,13 +111,14 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var fileBytes = await _inventoryExportService.ExportLedgersExcelAsync(request, userId, this.IsAdmin(), cancellationToken);
+        var result = await _inventoryExportService.ExportLedgersExcelAsync(request, userId, this.IsAdmin(), cancellationToken);
+        if (result.IsFailure)
+            return result.Error.ToProblemResult(HttpContext);
+
         var fileName = $"so_cai_kho_{DateTime.UtcNow:yyyyMMdd_HHmmss}.xlsx";
-        return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+        return File(result.Value, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
     /// <summary>Retrieves audit transaction ledgers linked to a specific business reference (Order, Auction, Import).</summary>
@@ -153,25 +130,21 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var result = await _inventoryQueryService.GetLedgersByReferenceAsync(referenceType, referenceId, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryQueryService.GetLedgersByReferenceAsync(referenceType, referenceId, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Retrieves inventory transaction ledgers for a product SKU.</summary>
     [HttpGet("{skuId:guid}/ledgers")]
     [RequireRole("seller", "admin", "staff")]
-    public async Task<ActionResult<IReadOnlyList<InventoryLedgerResponse>>> GetLedgersBySkuId(
+    public async Task<IActionResult> GetLedgersBySkuId(
         [FromRoute] Guid skuId,
         CancellationToken cancellationToken)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
         var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        var result = await _inventoryQueryService.GetLedgersBySkuIdAsync(skuId, userId, isAdminOrStaff, cancellationToken);
-        return Ok(result);
+        return (await _inventoryQueryService.GetLedgersBySkuIdAsync(skuId, userId, isAdminOrStaff, cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Analyzes an uploaded Excel/CSV file with AI schema inference and returns a deterministic preview.</summary>
@@ -183,18 +156,13 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
         if (file == null || file.Length == 0)
-        {
             return BadRequest(new { message = "No file was uploaded." });
-        }
 
         using var stream = file.OpenReadStream();
-        var preview = await _inventoryImportService.PreviewImportAsync(stream, file.FileName, warehouseId, userId, this.IsAdmin(), cancellationToken);
-        return Ok(preview);
+        return (await _inventoryImportService.PreviewImportAsync(stream, file.FileName, warehouseId, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Confirms and commits smart inventory adjustments atomically into database.</summary>
@@ -205,12 +173,9 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var result = await _inventoryAppService.BatchAdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryAppService.BatchAdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Updates low stock alert threshold and toggle for a specific SKU.</summary>
@@ -222,12 +187,9 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var result = await _inventoryAppService.UpdateThresholdAsync(skuId, request, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryAppService.UpdateThresholdAsync(skuId, request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Retrieves all SKU items currently below their low stock threshold.</summary>
@@ -240,22 +202,23 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
         var result = await _inventoryQueryService.GetLowStockAlertsAsync(warehouseId, userId, this.IsAdmin(), cancellationToken);
+        if (result.IsFailure)
+            return result.Error.ToProblemResult(HttpContext);
+
         if (page.HasValue || pageSize.HasValue)
         {
             var p = Math.Max(1, page ?? 1);
             var ps = Math.Clamp(pageSize ?? 20, 1, 100);
-            Response.Headers["X-Total-Count"] = result.Count.ToString();
+            Response.Headers["X-Total-Count"] = result.Value.Count.ToString();
             Response.Headers["X-Page"] = p.ToString();
             Response.Headers["X-Page-Size"] = ps.ToString();
-            return Ok(result.Skip((p - 1) * ps).Take(ps).ToList());
+            return Ok(result.Value.Skip((p - 1) * ps).Take(ps).ToList());
         }
 
-        return Ok(result);
+        return Ok(result.Value);
     }
 
     /// <summary>Retrieves inventory items with no movement/activity for the given number of days.</summary>
@@ -269,22 +232,23 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
         var result = await _inventoryQueryService.GetDeadStockAlertsAsync(warehouseId, days, userId, this.IsAdmin(), cancellationToken);
+        if (result.IsFailure)
+            return result.Error.ToProblemResult(HttpContext);
+
         if (page.HasValue || pageSize.HasValue)
         {
             var p = Math.Max(1, page ?? 1);
             var ps = Math.Clamp(pageSize ?? 20, 1, 100);
-            Response.Headers["X-Total-Count"] = result.Count.ToString();
+            Response.Headers["X-Total-Count"] = result.Value.Count.ToString();
             Response.Headers["X-Page"] = p.ToString();
             Response.Headers["X-Page-Size"] = ps.ToString();
-            return Ok(result.Skip((p - 1) * ps).Take(ps).ToList());
+            return Ok(result.Value.Skip((p - 1) * ps).Take(ps).ToList());
         }
 
-        return Ok(result);
+        return Ok(result.Value);
     }
 
     /// <summary>Retrieves aggregated inventory analytics and filtered items with sorting.</summary>
@@ -295,11 +259,8 @@ public sealed class InventoriesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
             return errorResult;
-        }
 
-        var result = await _inventoryQueryService.GetAnalyticsAsync(request, userId, this.IsAdmin(), cancellationToken);
-        return Ok(result);
+        return (await _inventoryQueryService.GetAnalyticsAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 }

@@ -124,10 +124,10 @@ public class ShipmentServiceTests
         var result = await service.CalculateShippingFeeAsync(request);
 
         // Assert
-        result.Should().NotBeNull();
-        result.Fee.Should().Be(28000m);
-        result.IsEstimatedFallback.Should().BeFalse();
-        result.ServiceName.Should().Be("GHN_STANDARD");
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Fee.Should().Be(28000m);
+        result.Value.IsEstimatedFallback.Should().BeFalse();
+        result.Value.ServiceName.Should().Be("GHN_STANDARD");
     }
 
     private sealed class TokenlessCarrierGateway : ICarrierGateway
@@ -153,11 +153,12 @@ public class ShipmentServiceTests
         using var db = CreateDbContext();
         var service = new ShipmentService(db, new FakeCarrierResolver(new TokenlessCarrierGateway()));
 
-        var ex = await Assert.ThrowsAsync<BusinessRuleValidationException>(() => service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500)));
+        var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
 
         // Not the buyer's address: the carrier has no credentials here, so it is a 503 of its own.
-        ex.ErrorCode.Should().Be("SHIPPING_CARRIER_NOT_CONFIGURED");
-        ex.StatusCode.Should().Be(503);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("SHIPPING_CARRIER_NOT_CONFIGURED");
+        result.Error.StatusCode.Should().Be(503);
     }
 
     private sealed class FailingCarrierGateway(Exception failure) : ICarrierGateway
@@ -199,10 +200,11 @@ public class ShipmentServiceTests
         };
         var service = new ShipmentService(db, new FakeCarrierResolver(new FailingCarrierGateway(failure)));
 
-        var ex = await Assert.ThrowsAsync<BusinessRuleValidationException>(() => service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500)));
+        var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
 
-        ex.ErrorCode.Should().Be(expectedCode);
-        ex.StatusCode.Should().Be(expectedStatus);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be(expectedCode);
+        result.Error.StatusCode.Should().Be(expectedStatus);
     }
 
     [Fact]
@@ -211,10 +213,11 @@ public class ShipmentServiceTests
         using var db = CreateDbContext();
         var service = new ShipmentService(db, new FakeCarrierResolver(new FailingCarrierGateway(new CarrierTimeoutException("slow", "GHN"))));
 
-        var act = () => service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
+        var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
 
         // It used to escape as a CarrierTimeoutException (504 from the middleware) because only CarrierIntegrationException was caught.
-        await act.Should().ThrowAsync<BusinessRuleValidationException>();
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("SHIPPING_CARRIER_TIMEOUT");
     }
 
     [Theory]
@@ -229,9 +232,10 @@ public class ShipmentServiceTests
 
         var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), weight));
 
-        result.Fee.Should().Be(expectedFee);
-        result.IsEstimatedFallback.Should().BeTrue();
-        result.ServiceName.Should().Be("ESTIMATED");
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Fee.Should().Be(expectedFee);
+        result.Value.IsEstimatedFallback.Should().BeTrue();
+        result.Value.ServiceName.Should().Be("ESTIMATED");
     }
 
     [Fact]
@@ -278,22 +282,23 @@ public class ShipmentServiceTests
             ToWardCode: "20101",
             WeightInGrams: 500);
 
-        var rejected = await Assert.ThrowsAsync<BusinessRuleValidationException>(() => service.CreateShipmentAsync(request));
-        rejected.ErrorCode.Should().Be("SELLER_WAREHOUSE_PHONE_INVALID");
-        rejected.StatusCode.Should().Be(422);
+        var rejected = await service.CreateShipmentAsync(request);
+        rejected.IsFailure.Should().BeTrue();
+        rejected.Error.Code.Should().Be("SELLER_WAREHOUSE_PHONE_INVALID");
+        rejected.Error.StatusCode.Should().Be(422);
         db.Shipments.Should().BeEmpty();
 
         warehouse.ContactPhone = "0912345678";
         await db.SaveChangesAsync();
 
         // Act
-        var response = await service.CreateShipmentAsync(request);
+        var responseResult = await service.CreateShipmentAsync(request);
 
         // Assert
-        response.Should().NotBeNull();
-        response.TrackingNumber.Should().Be("GHN_TEST_123456");
-        response.Status.Should().Be(ShipmentStatus.ReadyToPick.ToString());
-        response.LabelUrl.Should().Be("https://labels.ghn.vn/GHN_TEST_123456.pdf");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.TrackingNumber.Should().Be("GHN_TEST_123456");
+        responseResult.Value.Status.Should().Be(ShipmentStatus.ReadyToPick.ToString());
+        responseResult.Value.LabelUrl.Should().Be("https://labels.ghn.vn/GHN_TEST_123456.pdf");
 
         // Verify database persistence
         var savedShipment = await db.Shipments.FirstOrDefaultAsync(s => s.OrderId == subOrderId);
@@ -353,11 +358,12 @@ public class ShipmentServiceTests
         var secondResponse = await service.CreateShipmentAsync(request);
 
         // Assert
-        firstResponse.AlreadyExisted.Should().BeFalse();
-        secondResponse.Should().NotBeNull();
-        secondResponse.AlreadyExisted.Should().BeTrue();
-        secondResponse.ShipmentId.Should().Be(firstResponse.ShipmentId);
-        secondResponse.TrackingNumber.Should().Be(firstResponse.TrackingNumber);
+        firstResponse.IsSuccess.Should().BeTrue();
+        firstResponse.Value.AlreadyExisted.Should().BeFalse();
+        secondResponse.IsSuccess.Should().BeTrue();
+        secondResponse.Value.AlreadyExisted.Should().BeTrue();
+        secondResponse.Value.ShipmentId.Should().Be(firstResponse.Value.ShipmentId);
+        secondResponse.Value.TrackingNumber.Should().Be(firstResponse.Value.TrackingNumber);
 
         // Only one shipment in database
         var count = await db.Shipments.CountAsync(s => s.OrderId == subOrderId);
@@ -415,12 +421,13 @@ public class ShipmentServiceTests
             WeightInGrams: 500);
 
         // Act
-        var response = await service.CreateShipmentAsync(request);
+        var responseResult = await service.CreateShipmentAsync(request);
 
         // Assert
         fakeCarrier.CreateCalls.Should().Be(0);
-        response.AlreadyExisted.Should().BeTrue();
-        response.TrackingNumber.Should().Be("GHN_EXISTING_999");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.AlreadyExisted.Should().BeTrue();
+        responseResult.Value.TrackingNumber.Should().Be("GHN_EXISTING_999");
 
         var saved = await db.Shipments.SingleOrDefaultAsync(s => s.OrderId == subOrderId);
         saved.Should().NotBeNull();
@@ -469,12 +476,12 @@ public class ShipmentServiceTests
             CarrierCode: "SIMULATOR");
 
         // Act
-        var response = await service.CreateShipmentAsync(request);
+        var responseResult = await service.CreateShipmentAsync(request);
 
         // Assert
-        response.Should().NotBeNull();
-        response.TrackingNumber.Should().StartWith("SIM-");
-        response.AlreadyExisted.Should().BeFalse();
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.TrackingNumber.Should().StartWith("SIM-");
+        responseResult.Value.AlreadyExisted.Should().BeFalse();
 
         var saved = await db.Shipments.SingleOrDefaultAsync(s => s.OrderId == subOrderId);
         saved.Should().NotBeNull();
@@ -482,7 +489,7 @@ public class ShipmentServiceTests
     }
 
     [Fact]
-    public async Task CreateShipmentAsync_WhenNoWarehouseExists_ThrowsEntityNotFoundException()
+    public async Task CreateShipmentAsync_WhenNoWarehouseExists_ReturnsNotFoundFailure()
     {
         // Arrange
         using var db = CreateDbContext();
@@ -502,8 +509,10 @@ public class ShipmentServiceTests
             WeightInGrams: 500);
 
         // Act & Assert
-        var act = async () => await service.CreateShipmentAsync(request);
-        await act.Should().ThrowAsync<EntityNotFoundException>();
+        var result = await service.CreateShipmentAsync(request);
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(404);
+        result.Error.Code.Should().Be("CARRIER_NOT_FOUND");
     }
 }
 

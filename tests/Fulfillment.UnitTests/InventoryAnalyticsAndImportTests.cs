@@ -96,7 +96,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
     public async Task GetLowStockAlerts_ShouldReturnOnlyEnabledItemsBelowThreshold()
     {
         // Act
-        var alerts = await _queryService.GetLowStockAlertsAsync(_warehouseId, _sellerId, isAdmin: false);
+        var alerts = (await _queryService.GetLowStockAlertsAsync(_warehouseId, _sellerId, isAdmin: false)).Value;
 
         // Assert
         alerts.Should().NotBeNull();
@@ -110,7 +110,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
     public async Task GetDeadStockAlerts_ShouldReturnActiveItemsWithoutMovementBeyondCutoff()
     {
         // Act (items inactive > 30 days)
-        var deadStock = await _queryService.GetDeadStockAlertsAsync(_warehouseId, daysThreshold: 30, _sellerId, isAdmin: false);
+        var deadStock = (await _queryService.GetDeadStockAlertsAsync(_warehouseId, daysThreshold: 30, _sellerId, isAdmin: false)).Value;
 
         // Assert
         deadStock.Should().NotBeNull();
@@ -130,7 +130,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
             IsLowStockAlertEnabled: true);
 
         // Act
-        var result = await _service.UpdateThresholdAsync(targetSku, request, _sellerId, isAdmin: false);
+        var result = (await _service.UpdateThresholdAsync(targetSku, request, _sellerId, isAdmin: false)).Value;
 
         // Assert
         result.MinStockThreshold.Should().Be(50);
@@ -151,7 +151,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
             PageSize: 10);
 
         // Act
-        var response = await _queryService.GetAnalyticsAsync(filter, _sellerId, isAdmin: false);
+        var response = (await _queryService.GetAnalyticsAsync(filter, _sellerId, isAdmin: false)).Value;
 
         // Assert
         response.Summary.TotalItems.Should().Be(3);

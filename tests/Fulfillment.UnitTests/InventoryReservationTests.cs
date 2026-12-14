@@ -57,10 +57,11 @@ public class InventoryReservationTests : IDisposable
             HoldMinutes: 15);
 
         // Act
-        var response = await _service.CreateReservationAsync(request);
+        var result = await _service.CreateReservationAsync(request);
 
         // Assert
-        response.Should().NotBeNull();
+        result.IsSuccess.Should().BeTrue();
+        var response = result.Value;
         response.ReferenceId.Should().Be("ORD-001");
         response.Id.Should().NotBeEmpty();
         response.Items.Should().HaveCount(2);
@@ -94,7 +95,7 @@ public class InventoryReservationTests : IDisposable
             });
 
         // Act
-        var response = await _service.CreateReservationAsync(request);
+        var response = (await _service.CreateReservationAsync(request)).Value;
 
         // Assert
         response.Items.Should().HaveCount(1);
@@ -121,19 +122,21 @@ public class InventoryReservationTests : IDisposable
             });
 
         // Act
-        var act = async () => await _service.CreateReservationAsync(request);
+        var result = await _service.CreateReservationAsync(request);
 
         // Assert
-        var ex = await act.Should().ThrowAsync<InsufficientInventoryBatchException>();
-        ex.Which.Failures.Should().HaveCount(2);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("INSUFFICIENT_INVENTORY");
+        var failures = (IReadOnlyList<ReservationItemFailure>)result.Error.Extensions!["items"]!;
+        failures.Should().HaveCount(2);
 
-        var sku1Failure = ex.Which.Failures.FirstOrDefault(f => f.SkuId == _sku1);
+        var sku1Failure = failures.FirstOrDefault(f => f.SkuId == _sku1);
         sku1Failure.Should().NotBeNull();
         sku1Failure!.ErrorCode.Should().Be(ReservationItemErrorCodes.InsufficientStock);
         sku1Failure.AvailableQuantity.Should().Be(10);
         sku1Failure.RequestedQuantity.Should().Be(20);
 
-        var fakeFailure = ex.Which.Failures.FirstOrDefault(f => f.SkuId == fakeSku);
+        var fakeFailure = failures.FirstOrDefault(f => f.SkuId == fakeSku);
         fakeFailure.Should().NotBeNull();
         fakeFailure!.ErrorCode.Should().Be(ReservationItemErrorCodes.SkuNotFound);
         fakeFailure.AvailableQuantity.Should().Be(0);
@@ -153,7 +156,7 @@ public class InventoryReservationTests : IDisposable
         await _service.CreateReservationAsync(request);
 
         // Act: Commit
-        var commitResponse = await _service.CommitReservationAsync("ORD-COMMIT-1");
+        var commitResponse = (await _service.CommitReservationAsync("ORD-COMMIT-1")).Value;
 
         // Assert
         commitResponse.Should().NotBeNull();
@@ -186,10 +189,10 @@ public class InventoryReservationTests : IDisposable
             ReferenceId: "ORD-IDEMPOTENT",
             Items: new List<ReserveInventoryItemRequest> { new(_sku1, 3) });
         await _service.CreateReservationAsync(request);
-        var firstCommit = await _service.CommitReservationAsync("ORD-IDEMPOTENT");
+        var firstCommit = (await _service.CommitReservationAsync("ORD-IDEMPOTENT")).Value;
 
         // Act: Call commit a second time (Network retry / duplicate queue event)
-        var secondCommit = await _service.CommitReservationAsync("ORD-IDEMPOTENT");
+        var secondCommit = (await _service.CommitReservationAsync("ORD-IDEMPOTENT")).Value;
 
         // Assert
         secondCommit.Should().NotBeNull();
@@ -217,7 +220,7 @@ public class InventoryReservationTests : IDisposable
         await _service.CreateReservationAsync(request);
 
         // Act
-        var response = await _service.ReleaseReservationAsync("ORD-RELEASE-1", "User cancelled checkout");
+        var response = (await _service.ReleaseReservationAsync("ORD-RELEASE-1", "User cancelled checkout")).Value;
 
         // Assert
         response.ReferenceId.Should().Be("ORD-RELEASE-1");
@@ -248,12 +251,14 @@ public class InventoryReservationTests : IDisposable
         await _service.CommitReservationAsync("ORD-ALREADY-COMMITTED");
 
         // Act: Attempt to release an already committed order
-        var act = async () => await _service.ReleaseReservationAsync("ORD-ALREADY-COMMITTED");
+        var result = await _service.ReleaseReservationAsync("ORD-ALREADY-COMMITTED");
 
-        // Assert: Must throw ReservationAlreadyCommittedException carrying past reservation info
-        var ex = await act.Should().ThrowAsync<ReservationAlreadyCommittedException>();
-        ex.Which.ReferenceId.Should().Be("ORD-ALREADY-COMMITTED");
-        ex.Which.Reservation.Should().NotBeNull("Must carry past committed reservation details for Frontend display");
+        // Assert: Must return 409 Conflict carrying past reservation info
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("RESERVATION_ALREADY_COMMITTED");
+        result.Error.StatusCode.Should().Be(409);
+        result.Error.Extensions!["referenceId"].Should().Be("ORD-ALREADY-COMMITTED");
+        result.Error.Extensions["reservation"].Should().NotBeNull("Must carry past committed reservation details for Frontend display");
     }
 
     [Fact]
@@ -277,7 +282,7 @@ public class InventoryReservationTests : IDisposable
         await _dbContext.SaveChangesAsync();
 
         // Act: Run auto-expire job
-        var expiredCount = await _service.AutoExpireReservationsAsync();
+        var expiredCount = (await _service.AutoExpireReservationsAsync()).Value;
 
         // Assert
         expiredCount.Should().Be(1);

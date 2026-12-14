@@ -118,9 +118,10 @@ public sealed class SellerWarehouseTests
         var (db, service, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
-        var act = () => service.CreateShipmentAsync(Create(Guid.NewGuid()));
+        var result = await service.CreateShipmentAsync(Create(Guid.NewGuid()));
 
-        (await act.Should().ThrowAsync<EntityNotFoundException>()).Which.ErrorCode.Should().Be("WAREHOUSE_NOT_FOUND");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
         gateway.Created.Should().Be(0);
         (await db.Shipments.CountAsync()).Should().Be(0);
     }
@@ -132,9 +133,10 @@ public sealed class SellerWarehouseTests
         var (db, service, gateway) = await SetUpAsync(Warehouse(seller, "Closed shop", active: false), Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
-        var act = () => service.CreateShipmentAsync(Create(seller));
+        var result = await service.CreateShipmentAsync(Create(seller));
 
-        (await act.Should().ThrowAsync<EntityNotFoundException>()).Which.ErrorCode.Should().Be("WAREHOUSE_NOT_FOUND");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
         gateway.Created.Should().Be(0);
     }
 
@@ -144,9 +146,10 @@ public sealed class SellerWarehouseTests
         var (db, service, gateway) = await SetUpAsync(Warehouse(null, "Shared leftover"));
         using var _ = db;
 
-        var act = () => service.CreateShipmentAsync(Create(Guid.NewGuid()));
+        var result = await service.CreateShipmentAsync(Create(Guid.NewGuid()));
 
-        (await act.Should().ThrowAsync<EntityNotFoundException>()).Which.ErrorCode.Should().Be("WAREHOUSE_NOT_FOUND");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
         gateway.Created.Should().Be(0);
     }
 
@@ -156,9 +159,10 @@ public sealed class SellerWarehouseTests
         var (db, service, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
-        var act = () => service.CalculateShippingFeeAsync(Quote(Guid.NewGuid()));
+        var result = await service.CalculateShippingFeeAsync(Quote(Guid.NewGuid()));
 
-        (await act.Should().ThrowAsync<EntityNotFoundException>()).Which.ErrorCode.Should().Be("WAREHOUSE_NOT_FOUND");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
         gateway.FeeCalls.Should().Be(0);
     }
 
@@ -169,9 +173,10 @@ public sealed class SellerWarehouseTests
         var (db, service, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop", district: 999), Warehouse(seller, "My shop", district: 1442));
         using var _ = db;
 
-        var quote = await service.CalculateShippingFeeAsync(Quote(seller));
+        var quoteResult = await service.CalculateShippingFeeAsync(Quote(seller));
 
-        quote.Fee.Should().BeGreaterThan(0);
+        quoteResult.IsSuccess.Should().BeTrue();
+        quoteResult.Value.Fee.Should().BeGreaterThan(0);
         gateway.FeeCalls.Should().Be(1);
     }
 
@@ -181,9 +186,10 @@ public sealed class SellerWarehouseTests
         var (db, service, gateway) = await SetUpAsync();
         using var _ = db;
 
-        var quote = await service.CalculateShippingFeeAsync(Quote(Guid.NewGuid(), fromDistrict: 1442));
+        var quoteResult = await service.CalculateShippingFeeAsync(Quote(Guid.NewGuid(), fromDistrict: 1442));
 
-        quote.Fee.Should().BeGreaterThan(0);
+        quoteResult.IsSuccess.Should().BeTrue();
+        quoteResult.Value.Fee.Should().BeGreaterThan(0);
         gateway.FeeCalls.Should().Be(1);
     }
 }

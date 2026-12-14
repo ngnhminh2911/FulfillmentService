@@ -27,58 +27,35 @@ public sealed class InternalInventoriesController : ControllerBase
     public async Task<IActionResult> InitializeInventory(
         [FromBody] DeclareInventoryRequest request,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.DeclareInventoryAsync(request, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.DeclareInventoryAsync(request, cancellationToken)).ToActionResult(this);
 
     [HttpPost("declare")]
     public async Task<IActionResult> DeclareInventory(
         [FromBody] DeclareInventoryRequest request,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.DeclareInventoryAsync(request, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.DeclareInventoryAsync(request, cancellationToken)).ToActionResult(this);
 
     [HttpPost("adjust")]
     public async Task<IActionResult> AdjustInventory(
         [FromBody] AdjustInventoryRequest request,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.AdjustInventoryAsync(request, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.AdjustInventoryAsync(request, cancellationToken)).ToActionResult(this);
 
     [HttpGet("{skuId:guid}")]
     public async Task<IActionResult> GetBySkuId(
         [FromRoute] Guid skuId,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryQueryService.GetBySkuIdAsync(skuId, cancellationToken);
-        if (result == null)
-        {
-            return this.NotFoundError("INVENTORY_NOT_FOUND", $"Inventory not found for SKU '{skuId}'.");
-        }
-
-        return Ok(result);
-    }
+        => (await _inventoryQueryService.GetBySkuIdAsync(skuId, cancellationToken)).ToActionResult(this);
 
     [HttpPost("batch-get")]
     public async Task<IActionResult> GetByListSku(
         [FromBody] IReadOnlyList<Guid> skuIds,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryQueryService.GetByListSkuAsync(skuIds, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryQueryService.GetByListSkuAsync(skuIds, cancellationToken)).ToActionResult(this);
 
     [HttpGet("{skuId:guid}/ledgers")]
     public async Task<IActionResult> GetLedgersBySkuId(
         [FromRoute] Guid skuId,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryQueryService.GetLedgersBySkuIdAsync(skuId, currentUserId: Guid.Empty, isAdmin: true, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryQueryService.GetLedgersBySkuIdAsync(skuId, currentUserId: Guid.Empty, isAdmin: true, cancellationToken)).ToActionResult(this);
 }

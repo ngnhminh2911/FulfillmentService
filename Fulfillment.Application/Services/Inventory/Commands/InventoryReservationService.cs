@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Constants;
 using Fulfillment.Domain.Entities;
@@ -24,11 +25,11 @@ public sealed class InventoryReservationService : IInventoryReservationService
         _lockService = lockService;
     }
 
-    public async Task<InventoryReservationResponse> CreateReservationAsync(CreateReservationRequest request, CancellationToken cancellationToken = default)
+    public async Task<Result<InventoryReservationResponse>> CreateReservationAsync(CreateReservationRequest request, CancellationToken cancellationToken = default)
     {
         if (request.Items.Count == 0)
         {
-            throw new BusinessRuleValidationException("Reservation must contain at least one item.");
+            return Error.Validation("BUSINESS_RULE_VIOLATION", "Reservation must contain at least one item.");
         }
 
         var lockKeys = request.Items.Select(i => $"inv:sku:{i.SkuId}")
@@ -79,7 +80,10 @@ public sealed class InventoryReservationService : IInventoryReservationService
 
         if (failures.Count > 0)
         {
-            throw new InsufficientInventoryBatchException(failures);
+            return Error.Validation(
+                "INSUFFICIENT_INVENTORY",
+                $"Insufficient inventory for {failures.Count} SKU(s).",
+                new Dictionary<string, object?> { ["items"] = failures });
         }
 
         var reservation = InventoryReservation.Create(request.ReferenceId, request.HoldMinutes);
@@ -93,7 +97,7 @@ public sealed class InventoryReservationService : IInventoryReservationService
         return await MapToReservationResponseAsync(reservation, cancellationToken);
     }
 
-    public async Task<InventoryReservationResponse> CommitReservationAsync(string referenceId, CancellationToken cancellationToken = default)
+    public async Task<Result<InventoryReservationResponse>> CommitReservationAsync(string referenceId, CancellationToken cancellationToken = default)
     {
         using var _ = _lockService != null
             ? await _lockService.AcquireLockAsync($"inv:ref:{referenceId}", cancellationToken: cancellationToken)
@@ -111,7 +115,7 @@ public sealed class InventoryReservationService : IInventoryReservationService
                 return committed;
             }
 
-            throw new EntityNotFoundException("InventoryReservation for reference", referenceId);
+            return Error.NotFound("INVENTORY_RESERVATION_NOT_FOUND", $"InventoryReservation for reference '{referenceId}' was not found.");
         }
 
         var itemIds = reservation.ReservationItems.Select(ri => ri.InventoryItemId).Distinct().ToList();
@@ -157,7 +161,7 @@ public sealed class InventoryReservationService : IInventoryReservationService
         return committedResponse;
     }
 
-    public async Task<InventoryReservationResponse> ReleaseReservationAsync(string referenceId, string? reason = null, CancellationToken cancellationToken = default)
+    public async Task<Result<InventoryReservationResponse>> ReleaseReservationAsync(string referenceId, string? reason = null, CancellationToken cancellationToken = default)
     {
         using var _ = _lockService != null
             ? await _lockService.AcquireLockAsync($"inv:ref:{referenceId}", cancellationToken: cancellationToken)
@@ -172,10 +176,15 @@ public sealed class InventoryReservationService : IInventoryReservationService
             var committed = await TryGetCommittedReservationAsync(referenceId, cancellationToken);
             if (committed != null)
             {
-                throw new ReservationAlreadyCommittedException(
-                    referenceId,
-                    committed.CreatedAt,
-                    committed);
+                return Error.Conflict(
+                    "RESERVATION_ALREADY_COMMITTED",
+                    $"Reservation '{referenceId}' has already been committed and cannot be released.",
+                    new Dictionary<string, object?>
+                    {
+                        ["referenceId"] = referenceId,
+                        ["committedAt"] = committed.CreatedAt,
+                        ["reservation"] = committed
+                    });
             }
 
             return InventoryReservationResponse.AlreadyReleased(referenceId);
@@ -191,7 +200,7 @@ public sealed class InventoryReservationService : IInventoryReservationService
         return response;
     }
 
-    public async Task<int> AutoExpireReservationsAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<int>> AutoExpireReservationsAsync(CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.UtcNow;
         var expiredReservations = await _dbContext.InventoryReservations
@@ -214,12 +223,11 @@ public sealed class InventoryReservationService : IInventoryReservationService
         return expiredReservations.Count;
     }
 
-    public async Task<ReleaseReservationResponse> ReleasePartialReservationAsync(
+    public async Task<Result<ReleaseReservationResponse>> ReleasePartialReservationAsync(
         string referenceId,
         ReleaseReservationItemsRequest request,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
 
         var lockKeys = request.Items.Select(i => $"inv:sku:{i.SkuId}")
             .Append($"inv:ref:{referenceId}");
@@ -354,11 +362,10 @@ public sealed class InventoryReservationService : IInventoryReservationService
         return new ReleaseReservationResponse(referenceId, "PARTIALLY_RELEASED", releasedCount);
     }
 
-    public async Task<BatchReleaseReservationsResponse> BatchReleaseReservationsAsync(
+    public async Task<Result<BatchReleaseReservationsResponse>> BatchReleaseReservationsAsync(
         BatchReleaseReservationsRequest request,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
 
         if (request.ReferenceIds.Count == 0)
         {

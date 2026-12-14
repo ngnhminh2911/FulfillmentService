@@ -7,9 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Common;
 using Fulfillment.Application.Common.Models;
-using Fulfillment.Application.Exceptions;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
-using Fulfillment.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 public sealed class InventoryQueryService : IInventoryQueryService
@@ -21,20 +20,22 @@ public sealed class InventoryQueryService : IInventoryQueryService
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
-    public async Task<InventoryItemResponse?> GetBySkuIdAsync(Guid skuId, CancellationToken cancellationToken = default)
+    public async Task<Result<InventoryItemResponse>> GetBySkuIdAsync(Guid skuId, CancellationToken cancellationToken = default)
     {
         var item = await _dbContext.InventoryItems
             .AsNoTracking()
             .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken);
 
-        return item == null ? null : InventoryMapper.ToResponse(item);
+        return item == null
+            ? Error.NotFound("INVENTORY_NOT_FOUND", $"Inventory not found for SKU '{skuId}'.")
+            : InventoryMapper.ToResponse(item);
     }
 
-    public async Task<IReadOnlyList<InventoryItemResponse>> GetByListSkuAsync(IReadOnlyList<Guid> skuIds, CancellationToken cancellationToken = default)
+    public async Task<Result<IReadOnlyList<InventoryItemResponse>>> GetByListSkuAsync(IReadOnlyList<Guid> skuIds, CancellationToken cancellationToken = default)
     {
         if (skuIds == null || skuIds.Count == 0)
         {
-            return Array.Empty<InventoryItemResponse>();
+            return Result.Success<IReadOnlyList<InventoryItemResponse>>(Array.Empty<InventoryItemResponse>());
         }
 
         var distinctSkuIds = skuIds.Distinct().ToList();
@@ -47,17 +48,19 @@ public sealed class InventoryQueryService : IInventoryQueryService
         return items.Select(InventoryMapper.ToResponse).ToList();
     }
 
-    public async Task<IReadOnlyList<LowStockAlertItemResponse>> GetLowStockAlertsAsync(
+    public async Task<Result<IReadOnlyList<LowStockAlertItemResponse>>> GetLowStockAlertsAsync(
         Guid? warehouseId,
         Guid currentUserId,
         bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
-        var effectiveWarehouseId = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, warehouseId, currentUserId, isAdmin, cancellationToken);
+        var warehouseResult = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, warehouseId, currentUserId, isAdmin, cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
 
         return await _dbContext.InventoryItems
             .AsNoTracking()
-            .Where(i => i.WarehouseId == effectiveWarehouseId &&
+            .Where(i => i.WarehouseId == warehouseResult.Value &&
                         i.IsLowStockAlertEnabled &&
                         (i.AvailableQuantity ?? i.TotalQuantity) <= i.MinStockThreshold)
             .OrderBy(i => i.AvailableQuantity ?? i.TotalQuantity)
@@ -72,20 +75,23 @@ public sealed class InventoryQueryService : IInventoryQueryService
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<DeadStockAlertItemResponse>> GetDeadStockAlertsAsync(
+    public async Task<Result<IReadOnlyList<DeadStockAlertItemResponse>>> GetDeadStockAlertsAsync(
         Guid? warehouseId,
         int daysThreshold,
         Guid currentUserId,
         bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
-        var effectiveWarehouseId = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, warehouseId, currentUserId, isAdmin, cancellationToken);
+        var warehouseResult = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, warehouseId, currentUserId, isAdmin, cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
+
         var effectiveDays = daysThreshold > 0 ? daysThreshold : 30;
         var cutoffDate = DateTimeOffset.UtcNow.AddDays(-effectiveDays);
 
         return await _dbContext.InventoryItems
             .AsNoTracking()
-            .Where(i => i.WarehouseId == effectiveWarehouseId &&
+            .Where(i => i.WarehouseId == warehouseResult.Value &&
                         (i.AvailableQuantity ?? i.TotalQuantity) > 0 &&
                         i.LastMovementAt <= cutoffDate)
             .OrderBy(i => i.LastMovementAt)
@@ -99,19 +105,19 @@ public sealed class InventoryQueryService : IInventoryQueryService
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<InventoryAnalyticsResponse> GetAnalyticsAsync(
+    public async Task<Result<InventoryAnalyticsResponse>> GetAnalyticsAsync(
         InventoryAnalyticsFilterRequest request,
         Guid currentUserId,
         bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var effectiveWarehouseId = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, request.WarehouseId, currentUserId, isAdmin, cancellationToken);
+        var warehouseResult = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, request.WarehouseId, currentUserId, isAdmin, cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
 
         var query = _dbContext.InventoryItems
             .AsNoTracking()
-            .Where(i => i.WarehouseId == effectiveWarehouseId);
+            .Where(i => i.WarehouseId == warehouseResult.Value);
 
         if (request.SkuIds != null && request.SkuIds.Count > 0)
         {
@@ -164,7 +170,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
         return new InventoryAnalyticsResponse(summary, pagedData);
     }
 
-    public async Task<IReadOnlyList<InventoryLedgerResponse>> GetLedgersBySkuIdAsync(
+    public async Task<Result<IReadOnlyList<InventoryLedgerResponse>>> GetLedgersBySkuIdAsync(
         Guid skuId,
         Guid currentUserId = default,
         bool isAdmin = false,
@@ -173,13 +179,13 @@ public sealed class InventoryQueryService : IInventoryQueryService
         var item = await _dbContext.InventoryItems
             .AsNoTracking()
             .Include(i => i.Warehouse)
-            .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken)
-            ?? throw new EntityNotFoundException("INVENTORY_NOT_FOUND", "InventoryItem for SKU", skuId);
+            .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken);
+
+        if (item == null)
+            return Error.NotFound("INVENTORY_NOT_FOUND", $"InventoryItem for SKU with ID '{skuId}' was not found.");
 
         if (!isAdmin && currentUserId != Guid.Empty && item.Warehouse?.SellerId != currentUserId)
-        {
-            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to view ledgers for this SKU.", 403);
-        }
+            return Error.Forbidden("FORBIDDEN", "You do not have permission to view ledgers for this SKU.");
 
         var ledgers = await _dbContext.InventoryLedgers
             .AsNoTracking()
@@ -190,15 +196,17 @@ public sealed class InventoryQueryService : IInventoryQueryService
         return ledgers.Select(l => InventoryMapper.ToLedgerResponse(l, skuId, item.WarehouseId, item.Warehouse?.Name)).ToList();
     }
 
-    public async Task<InventoryLedgerPagedResponse> GetLedgersAsync(
+    public async Task<Result<InventoryLedgerPagedResponse>> GetLedgersAsync(
         InventoryLedgerFilterRequest request,
         Guid currentUserId,
         bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        var warehouseResult = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, request.WarehouseId, currentUserId, isAdmin, cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
 
-        var effectiveWarehouseId = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, request.WarehouseId, currentUserId, isAdmin, cancellationToken);
+        var effectiveWarehouseId = warehouseResult.Value;
         var warehouse = await _dbContext.Warehouses
             .AsNoTracking()
             .FirstOrDefaultAsync(w => w.Id == effectiveWarehouseId, cancellationToken);
@@ -248,7 +256,7 @@ public sealed class InventoryQueryService : IInventoryQueryService
         return new InventoryLedgerPagedResponse(summary, pagedData);
     }
 
-    public async Task<IReadOnlyList<InventoryLedgerResponse>> GetLedgersByReferenceAsync(
+    public async Task<Result<IReadOnlyList<InventoryLedgerResponse>>> GetLedgersByReferenceAsync(
         string referenceType,
         string referenceId,
         Guid currentUserId,

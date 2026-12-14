@@ -4,15 +4,14 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Fulfillment.Application.Exceptions;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Entities;
-using Fulfillment.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 internal static class InventoryHelpers
 {
-    public static async Task<Guid> ResolveEffectiveWarehouseIdAsync(
+    public static async Task<Result<Guid>> ResolveEffectiveWarehouseIdAsync(
         IFulfillmentDbContext dbContext,
         Guid? requestedWarehouseId,
         Guid currentUserId,
@@ -23,13 +22,13 @@ internal static class InventoryHelpers
         {
             var warehouse = await dbContext.Warehouses
                 .AsNoTracking()
-                .FirstOrDefaultAsync(w => w.Id == requestedWarehouseId.Value, cancellationToken)
-                ?? throw new EntityNotFoundException("WAREHOUSE_NOT_FOUND", "Warehouse", requestedWarehouseId.Value);
+                .FirstOrDefaultAsync(w => w.Id == requestedWarehouseId.Value, cancellationToken);
+
+            if (warehouse is null)
+                return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{requestedWarehouseId.Value}' was not found.");
 
             if (!isAdmin && currentUserId != Guid.Empty && warehouse.SellerId != currentUserId)
-            {
-                throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to access inventory for this warehouse.", 403);
-            }
+                return Error.Forbidden("FORBIDDEN", "You do not have permission to access inventory for this warehouse.");
 
             return warehouse.Id;
         }
@@ -38,18 +37,20 @@ internal static class InventoryHelpers
         {
             var sellerWarehouse = await dbContext.Warehouses
                 .AsNoTracking()
-                .FirstOrDefaultAsync(w => w.SellerId == currentUserId && w.IsActive, cancellationToken)
-                ?? throw new BusinessRuleValidationException("WAREHOUSE_NOT_FOUND", "No active warehouse found for current seller.", 404);
+                .FirstOrDefaultAsync(w => w.SellerId == currentUserId && w.IsActive, cancellationToken);
 
-            return sellerWarehouse.Id;
+            return sellerWarehouse is null
+                ? Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse found for current seller.")
+                : sellerWarehouse.Id;
         }
 
         var defaultWarehouse = await dbContext.Warehouses
             .AsNoTracking()
-            .FirstOrDefaultAsync(w => w.IsActive, cancellationToken)
-            ?? throw new BusinessRuleValidationException("WAREHOUSE_NOT_FOUND", "No active warehouse available.", 404);
+            .FirstOrDefaultAsync(w => w.IsActive, cancellationToken);
 
-        return defaultWarehouse.Id;
+        return defaultWarehouse is null
+            ? Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse available.")
+            : defaultWarehouse.Id;
     }
 
     public static IQueryable<InventoryLedger> BuildLedgerQuery(

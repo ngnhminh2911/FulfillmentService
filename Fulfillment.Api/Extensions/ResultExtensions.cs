@@ -1,6 +1,7 @@
 namespace Fulfillment.Api.Extensions;
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -24,16 +25,24 @@ public static class ResultExtensions
         var status = error.StatusCode != 0 ? error.StatusCode : StatusCodes.Status400BadRequest;
         var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
 
-        var problemDetails = new
+        var problemDetails = new Dictionary<string, object?>
         {
-            type = GetRfcType(status),
-            title = GetStatusTitle(status),
-            status,
-            errorCode = error.Code,
-            detail = error.Message,
-            traceId,
-            timestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            ["type"] = GetRfcType(status),
+            ["title"] = GetStatusTitle(status),
+            ["status"] = status,
+            ["errorCode"] = error.Code,
+            ["detail"] = error.Message,
+            ["traceId"] = traceId,
+            ["timestamp"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
         };
+
+        if (error.Extensions != null)
+        {
+            foreach (var (key, value) in error.Extensions)
+            {
+                problemDetails[key] = value;
+            }
+        }
 
         return new ObjectResult(problemDetails)
         {

@@ -163,14 +163,14 @@ public class SimulateShipperStatusTests
             ShipperPhone: "0987654321");
 
         // Act
-        var response = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.SimulateShipperStatusAsync(request);
 
         // Assert
-        response.Should().NotBeNull();
-        response.IsSuccess.Should().BeTrue();
-        response.PreviousStatus.Should().Be("ReadyToPick");
-        response.CurrentStatus.Should().Be("InTransit");
-        response.CommerceStatusNotified.Should().Be("InTransit");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.IsSuccess.Should().BeTrue();
+        responseResult.Value.PreviousStatus.Should().Be("ReadyToPick");
+        responseResult.Value.CurrentStatus.Should().Be("InTransit");
+        responseResult.Value.CommerceStatusNotified.Should().Be("InTransit");
 
         // Verify Database
         var updated = await db.Shipments.Include(s => s.Events).FirstAsync(s => s.TrackingNumber == tracking);
@@ -209,11 +209,12 @@ public class SimulateShipperStatusTests
             PodUrl: "https://cdn.example.com/pod.jpg");
 
         // Act
-        var response = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.SimulateShipperStatusAsync(request);
 
         // Assert
-        response.CurrentStatus.Should().Be("Delivered");
-        response.CommerceStatusNotified.Should().Be("Delivered");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.CurrentStatus.Should().Be("Delivered");
+        responseResult.Value.CommerceStatusNotified.Should().Be("Delivered");
 
         var updated = await db.Shipments.FirstAsync(s => s.TrackingNumber == tracking);
         updated.Status.Should().Be(ShipmentStatus.Delivered);
@@ -244,12 +245,13 @@ public class SimulateShipperStatusTests
             Reason: "Buyer could not be reached via telephone");
 
         // Act
-        var response = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.SimulateShipperStatusAsync(request);
 
         // Assert
-        response.CurrentStatus.Should().Be("DeliveryFailed");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.CurrentStatus.Should().Be("DeliveryFailed");
         // Rule: delivery_fail maps to DeliveryAttemptFailed when notifying Commerce!
-        response.CommerceStatusNotified.Should().Be("DeliveryAttemptFailed");
+        responseResult.Value.CommerceStatusNotified.Should().Be("DeliveryAttemptFailed");
         commerce.LastStatus.Should().Be("DeliveryAttemptFailed");
 
         var updated = await db.Shipments.FirstAsync(s => s.TrackingNumber == tracking);
@@ -272,9 +274,9 @@ public class SimulateShipperStatusTests
             Force: false);
 
         // Act & Assert
-        var act = async () => await service.SimulateShipperStatusAsync(request);
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("INVALID_STATUS_TRANSITION");
+        var result = await service.SimulateShipperStatusAsync(request);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("INVALID_STATUS_TRANSITION");
     }
 
     [Fact]
@@ -293,16 +295,17 @@ public class SimulateShipperStatusTests
             Force: true);
 
         // Act
-        var response = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.SimulateShipperStatusAsync(request);
 
         // Assert
-        response.CurrentStatus.Should().Be("InTransit");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.CurrentStatus.Should().Be("InTransit");
         var updated = await db.Shipments.FirstAsync(s => s.TrackingNumber == tracking);
         updated.Status.Should().Be(ShipmentStatus.InTransit);
     }
 
     [Fact]
-    public async Task SimulateShipperStatus_NonExistentTrackingNumber_ThrowsEntityNotFound()
+    public async Task SimulateShipperStatus_NonExistentTrackingNumber_ReturnsNotFoundFailure()
     {
         // Arrange
         using var db = CreateDbContext();
@@ -313,13 +316,14 @@ public class SimulateShipperStatusTests
             Status: "delivered");
 
         // Act & Assert
-        var act = async () => await service.SimulateShipperStatusAsync(request);
-        var ex = await act.Should().ThrowAsync<EntityNotFoundException>();
-        ex.Which.ErrorCode.Should().Be("SHIPMENT_NOT_FOUND");
+        var result = await service.SimulateShipperStatusAsync(request);
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(404);
+        result.Error.Code.Should().Be("SHIPMENT_NOT_FOUND");
     }
 
     [Fact]
-    public async Task SimulateShipperStatus_UnrecognizedStatus_ThrowsValidationException()
+    public async Task SimulateShipperStatus_UnrecognizedStatus_ReturnsValidationFailure()
     {
         // Arrange
         using var db = CreateDbContext();
@@ -333,9 +337,9 @@ public class SimulateShipperStatusTests
             Status: "some_weird_unknown_status");
 
         // Act & Assert
-        var act = async () => await service.SimulateShipperStatusAsync(request);
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("VAL_INVALID_STATUS");
+        var result = await service.SimulateShipperStatusAsync(request);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("VAL_INVALID_STATUS");
     }
 
     [Fact]
@@ -351,18 +355,21 @@ public class SimulateShipperStatusTests
         var queryService = new ShipmentQueryService(db);
 
         var foundBySubNo = await queryService.GetByTrackingNumberAsync("sub-20261127-abc123", isAdminOrStaff: true);
-        foundBySubNo.SubOrderNo.Should().Be("SUB-20261127-ABC123");
-        foundBySubNo.TrackingNumber.Should().Be(tracking);
+        foundBySubNo.IsSuccess.Should().BeTrue();
+        foundBySubNo.Value.SubOrderNo.Should().Be("SUB-20261127-ABC123");
+        foundBySubNo.Value.TrackingNumber.Should().Be(tracking);
 
         var listResult = await queryService.ListShipmentsAsync(new ShipmentFilterRequest(Search: "ABC123"), Guid.NewGuid(), isAdmin: true);
-        listResult.Items.Should().ContainSingle(s => s.Id == shipment.Id && s.SubOrderNo == "SUB-20261127-ABC123");
+        listResult.IsSuccess.Should().BeTrue();
+        listResult.Value.Items.Should().ContainSingle(s => s.Id == shipment.Id && s.SubOrderNo == "SUB-20261127-ABC123");
 
         var simResult = await service.SimulateShipperStatusAsync(new SimulateShipperStatusRequest(
             TrackingNumber: "SUB-20261127-ABC123",
             Status: "picked"));
 
         simResult.IsSuccess.Should().BeTrue();
-        simResult.CurrentStatus.Should().Be("HandedOver");
+        simResult.Value.IsSuccess.Should().BeTrue();
+        simResult.Value.CurrentStatus.Should().Be("HandedOver");
     }
 
     [Fact]
@@ -385,13 +392,14 @@ public class SimulateShipperStatusTests
             Force: false);
 
         // Act
-        var response = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.SimulateShipperStatusAsync(request);
 
         // Assert
-        response.IsSuccess.Should().BeTrue();
-        response.PreviousStatus.Should().Be("DeliveryFailed");
-        response.CurrentStatus.Should().Be("DeliveryFailed");
-        response.CommerceStatusNotified.Should().Be("DeliveryAttemptFailed");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.IsSuccess.Should().BeTrue();
+        responseResult.Value.PreviousStatus.Should().Be("DeliveryFailed");
+        responseResult.Value.CurrentStatus.Should().Be("DeliveryFailed");
+        responseResult.Value.CommerceStatusNotified.Should().Be("DeliveryAttemptFailed");
 
         var updated = await db.Shipments.Include(s => s.Events).FirstAsync(s => s.TrackingNumber == tracking);
         updated.Status.Should().Be(ShipmentStatus.DeliveryFailed);
@@ -416,12 +424,12 @@ public class SimulateShipperStatusTests
             Description: "Admin cancelled simulation");
 
         // Act
-        var response = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.SimulateShipperStatusAsync(request);
 
         // Assert
-        response.Should().NotBeNull();
-        response.IsSuccess.Should().BeTrue();
-        response.CurrentStatus.Should().Be("Cancelled");
+        responseResult.IsSuccess.Should().BeTrue();
+        responseResult.Value.IsSuccess.Should().BeTrue();
+        responseResult.Value.CurrentStatus.Should().Be("Cancelled");
         fakeCarrier.CancelCallCount.Should().Be(0, "simulation must not call carrier remote cancel");
 
         var updated = await db.Shipments.FirstAsync(s => s.TrackingNumber == tracking);
@@ -445,10 +453,11 @@ public class SimulateShipperStatusTests
         var service = new ShipmentService(db, resolver);
 
         // Act: SyncStatus should respect forward-only lifecycle and not downgrade Delivered to ReadyToPick.
-        var dto = await service.SyncStatusAsync(shipment.Id, isAdminOrStaff: true);
+        var dtoResult = await service.SyncStatusAsync(shipment.Id, isAdminOrStaff: true);
 
         // Assert
-        dto.Status.Should().Be("Delivered");
+        dtoResult.IsSuccess.Should().BeTrue();
+        dtoResult.Value.Status.Should().Be("Delivered");
         var reloaded = await db.Shipments.FirstAsync(s => s.Id == shipment.Id);
         reloaded.Status.Should().Be(ShipmentStatus.Delivered);
     }

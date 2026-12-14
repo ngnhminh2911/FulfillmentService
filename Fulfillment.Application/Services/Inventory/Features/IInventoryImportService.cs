@@ -4,10 +4,11 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Fulfillment.Application.Common.Results;
 
 public interface IInventoryImportService
 {
-    Task<InventoryImportPreviewResponse> PreviewImportAsync(
+    Task<Result<InventoryImportPreviewResponse>> PreviewImportAsync(
         Stream fileStream,
         string fileName,
         Guid? warehouseId,

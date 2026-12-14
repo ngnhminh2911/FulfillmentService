@@ -27,10 +27,12 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
         return warehouseResult.IsSuccess ? WarehouseMapper.ToDto(warehouseResult.Value) : warehouseResult.Error;
     }
 
-    public async Task<WarehouseDto?> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default)
+    public async Task<Result<WarehouseDto>> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default)
     {
         var warehouse = await FindActiveBySellerAsync(sellerId, cancellationToken);
-        return warehouse == null ? null : WarehouseMapper.ToDto(warehouse);
+        return warehouse == null
+            ? Error.NotFound("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{sellerId}'.")
+            : WarehouseMapper.ToDto(warehouse);
     }
 
     public async Task<WarehouseDto?> GetForSellerAsync(

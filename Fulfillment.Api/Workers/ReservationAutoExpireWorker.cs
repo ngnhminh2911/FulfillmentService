@@ -35,10 +35,10 @@ public sealed class ReservationAutoExpireWorker : BackgroundService
                 using var scope = _serviceProvider.CreateScope();
                 var inventoryService = scope.ServiceProvider.GetRequiredService<IInventoryReservationService>();
 
-                var expiredCount = await inventoryService.AutoExpireReservationsAsync(stoppingToken);
-                if (expiredCount > 0)
+                var expiredResult = await inventoryService.AutoExpireReservationsAsync(stoppingToken);
+                if (expiredResult.IsSuccess && expiredResult.Value > 0)
                 {
-                    _logger.LogInformation("ReservationAutoExpireWorker successfully expired {Count} overdue reservation(s).", expiredCount);
+                    _logger.LogInformation("ReservationAutoExpireWorker successfully expired {Count} overdue reservation(s).", expiredResult.Value);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

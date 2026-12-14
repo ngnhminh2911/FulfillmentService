@@ -52,7 +52,7 @@ public class InventoryPartialReleaseTests
                 new(sku1, 3)
             });
 
-        var result = await service.ReleasePartialReservationAsync(refId, releaseRequest);
+        var result = (await service.ReleasePartialReservationAsync(refId, releaseRequest)).Value;
 
         result.Status.Should().Be("PARTIALLY_RELEASED");
         result.ReleasedCount.Should().Be(1);
@@ -82,7 +82,7 @@ public class InventoryPartialReleaseTests
                 new(Guid.NewGuid(), 1)
             });
 
-        var result = await service.ReleasePartialReservationAsync("NON_EXISTING_REF", releaseRequest);
+        var result = (await service.ReleasePartialReservationAsync("NON_EXISTING_REF", releaseRequest)).Value;
 
         result.Status.Should().Be("ALREADY_RELEASED");
         result.ReleasedCount.Should().Be(0);
@@ -112,7 +112,7 @@ public class InventoryPartialReleaseTests
             new List<string> { ref1, ref2 },
             "PAYMENT_TIMEOUT");
 
-        var result = await service.BatchReleaseReservationsAsync(batchRequest);
+        var result = (await service.BatchReleaseReservationsAsync(batchRequest)).Value;
 
         result.ReleasedCount.Should().Be(2);
         result.FailedCount.Should().Be(0);
@@ -165,7 +165,7 @@ public class InventoryPartialReleaseTests
             Reason: "BuyerCancelledSubOrder",
             Items: new List<ReleaseReservationItem> { new(sku1, 3) });
 
-        var firstRelease = await service.ReleasePartialReservationAsync(orderId, releaseReq);
+        var firstRelease = (await service.ReleasePartialReservationAsync(orderId, releaseReq)).Value;
         firstRelease.Status.Should().Be("COMMITTED_STOCK_RESTORED");
         firstRelease.ReleasedCount.Should().Be(1);
 
@@ -180,7 +180,7 @@ public class InventoryPartialReleaseTests
         untouched2.SoldQuantity.Should().Be(2);
 
         // 4. Idempotency: retrying cancel does not double-credit stock
-        var secondRelease = await service.ReleasePartialReservationAsync(orderId, releaseReq);
+        var secondRelease = (await service.ReleasePartialReservationAsync(orderId, releaseReq)).Value;
         secondRelease.Status.Should().Be("ALREADY_RELEASED");
         secondRelease.ReleasedCount.Should().Be(0);
         (await db.InventoryItems.FindAsync(item1.Id))!.TotalQuantity.Should().Be(10);

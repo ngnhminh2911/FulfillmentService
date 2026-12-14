@@ -114,20 +114,23 @@ public class ShipmentAdvancedTests
         var seller1Result = await service.ListShipmentsAsync(filter, seller1, isAdmin: false);
 
         // Assert
-        seller1Result.Items.Should().HaveCount(1);
-        seller1Result.Items[0].TrackingNumber.Should().Be("GHN_TRACK_S1");
-        seller1Result.Pagination.TotalCount.Should().Be(1);
+        seller1Result.IsSuccess.Should().BeTrue();
+        seller1Result.Value.Items.Should().HaveCount(1);
+        seller1Result.Value.Items[0].TrackingNumber.Should().Be("GHN_TRACK_S1");
+        seller1Result.Value.Pagination.TotalCount.Should().Be(1);
 
         // Act - Admin accesses: sees both s1 and s2
         var adminResult = await service.ListShipmentsAsync(filter, Guid.NewGuid(), isAdmin: true);
-        adminResult.Items.Should().HaveCount(2);
-        adminResult.Pagination.TotalCount.Should().Be(2);
+        adminResult.IsSuccess.Should().BeTrue();
+        adminResult.Value.Items.Should().HaveCount(2);
+        adminResult.Value.Pagination.TotalCount.Should().Be(2);
 
         // Act - Filter by status
         var statusFilter = new ShipmentFilterRequest(Status: "ReadyToPick");
         var filteredResult = await service.ListShipmentsAsync(statusFilter, Guid.NewGuid(), isAdmin: true);
-        filteredResult.Items.Should().HaveCount(1);
-        filteredResult.Items[0].TrackingNumber.Should().Be("GHN_TRACK_S1");
+        filteredResult.IsSuccess.Should().BeTrue();
+        filteredResult.Value.Items.Should().HaveCount(1);
+        filteredResult.Value.Items[0].TrackingNumber.Should().Be("GHN_TRACK_S1");
     }
 
     [Fact]
@@ -165,7 +168,8 @@ public class ShipmentAdvancedTests
 
         // Assert
         result.IsSuccess.Should().BeTrue();
-        result.TrackingNumber.Should().Be("GHN_CANCEL_TEST");
+        result.Value.IsSuccess.Should().BeTrue();
+        result.Value.TrackingNumber.Should().Be("GHN_CANCEL_TEST");
         carrier.CancelCalled.Should().BeTrue();
 
         var updatedShipment = await db.Shipments.Include(s => s.Events).FirstOrDefaultAsync(s => s.Id == shipment.Id);
@@ -206,9 +210,9 @@ public class ShipmentAdvancedTests
         var service = new ShipmentService(db, resolver);
 
         // Act & Assert
-        var act = async () => await service.CancelShipmentAsync(shipment.Id, "Cancel attempt", strangerId, isAdmin: false);
-        await act.Should().ThrowAsync<BusinessRuleValidationException>()
-            .WithMessage("*do not have permission*");
+        var result = await service.CancelShipmentAsync(shipment.Id, "Cancel attempt", strangerId, isAdmin: false);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Message.Should().Contain("do not have permission");
     }
 
     [Fact]
@@ -245,10 +249,10 @@ public class ShipmentAdvancedTests
         var result = await service.GetPrintLabelAsync(shipment.Id, "80x80", sellerId, isAdmin: false);
 
         // Assert
-        result.Should().NotBeNull();
-        result.Token.Should().Be("mock_ghn_token_xyz");
-        result.PageSize.Should().Be("80x80");
-        result.PrintUrl.Should().Be("https://dev-online-gateway.ghn.vn/a5/public-api/print80x80?token=mock_ghn_token_xyz");
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Token.Should().Be("mock_ghn_token_xyz");
+        result.Value.PageSize.Should().Be("80x80");
+        result.Value.PrintUrl.Should().Be("https://dev-online-gateway.ghn.vn/a5/public-api/print80x80?token=mock_ghn_token_xyz");
         carrier.PrintTokenCalled.Should().BeTrue();
 
         var updated = await db.Shipments.FindAsync(shipment.Id);
@@ -323,34 +327,41 @@ public class ShipmentAdvancedTests
 
         // Search by lowercase partial tracking number
         var byTracking = await service.ListShipmentsAsync(new ShipmentFilterRequest(Search: "ly9w"), Guid.NewGuid(), isAdmin: true);
-        byTracking.Items.Should().ContainSingle(x => x.TrackingNumber == "LY9WHT");
-        byTracking.Items[0].CreatedAt.Should().Be(s1.CreatedAt);
-        byTracking.Items[0].UpdatedAt.Should().Be(s1.UpdatedAt);
+        byTracking.IsSuccess.Should().BeTrue();
+        byTracking.Value.Items.Should().ContainSingle(x => x.TrackingNumber == "LY9WHT");
+        byTracking.Value.Items[0].CreatedAt.Should().Be(s1.CreatedAt);
+        byTracking.Value.Items[0].UpdatedAt.Should().Be(s1.UpdatedAt);
 
         // Search by SubOrder GUID
         var byOrderGuid = await service.ListShipmentsAsync(new ShipmentFilterRequest(Search: orderId2.ToString()), Guid.NewGuid(), isAdmin: true);
-        byOrderGuid.Items.Should().ContainSingle(x => x.OrderId == orderId2);
+        byOrderGuid.IsSuccess.Should().BeTrue();
+        byOrderGuid.Value.Items.Should().ContainSingle(x => x.OrderId == orderId2);
 
         // Search by receiver phone
         var byPhone = await service.ListShipmentsAsync(new ShipmentFilterRequest(Search: "0905556666"), Guid.NewGuid(), isAdmin: true);
-        byPhone.Items.Should().ContainSingle(x => x.TrackingNumber == "GHN999333");
+        byPhone.IsSuccess.Should().BeTrue();
+        byPhone.Value.Items.Should().ContainSingle(x => x.TrackingNumber == "GHN999333");
 
         // Multi-status filter (comma-separated)
         var multiStatus = await service.ListShipmentsAsync(new ShipmentFilterRequest(Status: "ReadyToPick,Delivered"), Guid.NewGuid(), isAdmin: true);
-        multiStatus.Items.Should().HaveCount(2);
-        multiStatus.Items.Select(x => x.TrackingNumber).Should().BeEquivalentTo(new[] { "LY9WHT", "GHN999333" });
+        multiStatus.IsSuccess.Should().BeTrue();
+        multiStatus.Value.Items.Should().HaveCount(2);
+        multiStatus.Value.Items.Select(x => x.TrackingNumber).Should().BeEquivalentTo(new[] { "LY9WHT", "GHN999333" });
 
         // Sort by createdAt asc
         var createdAsc = await service.ListShipmentsAsync(new ShipmentFilterRequest(SortBy: "createdAt", SortOrder: "asc"), Guid.NewGuid(), isAdmin: true);
-        createdAsc.Items.Select(x => x.TrackingNumber).Should().ContainInOrder("LY9WHT", "GHN888222", "GHN999333");
+        createdAsc.IsSuccess.Should().BeTrue();
+        createdAsc.Value.Items.Select(x => x.TrackingNumber).Should().ContainInOrder("LY9WHT", "GHN888222", "GHN999333");
 
         // Sort by updatedAt desc (s2 was updated last)
         var updatedDesc = await service.ListShipmentsAsync(new ShipmentFilterRequest(SortBy: "updatedAt", SortOrder: "desc"), Guid.NewGuid(), isAdmin: true);
-        updatedDesc.Items.Select(x => x.TrackingNumber).Should().ContainInOrder("GHN888222", "GHN999333", "LY9WHT");
+        updatedDesc.IsSuccess.Should().BeTrue();
+        updatedDesc.Value.Items.Select(x => x.TrackingNumber).Should().ContainInOrder("GHN888222", "GHN999333", "LY9WHT");
 
         // Numeric status must be rejected
-        var invalidNumeric = () => service.ListShipmentsAsync(new ShipmentFilterRequest(Status: "0"), Guid.NewGuid(), isAdmin: true);
-        await invalidNumeric.Should().ThrowAsync<BusinessRuleValidationException>();
+        var invalidNumeric = await service.ListShipmentsAsync(new ShipmentFilterRequest(Status: "0"), Guid.NewGuid(), isAdmin: true);
+        invalidNumeric.IsFailure.Should().BeTrue();
+        invalidNumeric.Error.Code.Should().Be("VAL_INVALID_STATUS");
     }
 
     [Fact]
@@ -382,9 +393,11 @@ public class ShipmentAdvancedTests
         var service = new ShipmentQueryService(db);
 
         var byLowerTracking = await service.GetByTrackingNumberAsync("ly9wht", Guid.NewGuid(), isAdminOrStaff: true);
-        byLowerTracking.Id.Should().Be(shipment.Id);
+        byLowerTracking.IsSuccess.Should().BeTrue();
+        byLowerTracking.Value.Id.Should().Be(shipment.Id);
 
         var byOrderId = await service.GetByTrackingNumberAsync(orderId.ToString(), Guid.NewGuid(), isAdminOrStaff: true);
-        byOrderId.Id.Should().Be(shipment.Id);
+        byOrderId.IsSuccess.Should().BeTrue();
+        byOrderId.Value.Id.Should().Be(shipment.Id);
     }
 }

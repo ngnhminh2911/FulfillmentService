@@ -111,11 +111,11 @@ public class ShipmentSecurityAndLocationTests
 
         var service = new InventoryQueryService(context);
 
-        var act = () => service.GetLedgersBySkuIdAsync(skuId, currentUserId: strangerId, isAdmin: false);
+        var result = await service.GetLedgersBySkuIdAsync(skuId, currentUserId: strangerId, isAdmin: false);
 
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("FORBIDDEN");
-        ex.Which.StatusCode.Should().Be(403);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("FORBIDDEN");
+        result.Error.StatusCode.Should().Be(403);
     }
 
     [Fact]
@@ -163,11 +163,11 @@ public class ShipmentSecurityAndLocationTests
 
         var service = new ShipmentQueryService(context);
 
-        var act = () => service.GetByTrackingNumberAsync("GHN_TRACKING_123", currentUserId: strangerId, isAdminOrStaff: false);
+        var result = await service.GetByTrackingNumberAsync("GHN_TRACKING_123", currentUserId: strangerId, isAdminOrStaff: false);
 
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("FORBIDDEN");
-        ex.Which.StatusCode.Should().Be(403);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("FORBIDDEN");
+        result.Error.StatusCode.Should().Be(403);
     }
 
     [Fact]
@@ -218,9 +218,9 @@ public class ShipmentSecurityAndLocationTests
 
         var result = await service.GetByTrackingNumberAsync("GHN_BUYER_123", currentUserId: buyerId, isAdminOrStaff: false);
 
-        result.Should().NotBeNull();
-        result.BuyerId.Should().Be(buyerId);
-        result.ReceiverName.Should().Be("Valid Buyer");
+        result.IsSuccess.Should().BeTrue();
+        result.Value.BuyerId.Should().Be(buyerId);
+        result.Value.ReceiverName.Should().Be("Valid Buyer");
     }
 
     [Fact]
@@ -335,11 +335,12 @@ public class ShipmentSecurityAndLocationTests
             ToDistrictId: 1442,
             ToWardCode: "20101");
 
-        var updated = await service.UpdateRecipientAddressAsync(orderId, updateReq);
+        var updatedResult = await service.UpdateRecipientAddressAsync(orderId, updateReq);
 
-        updated.ReceiverName.Should().Be("New Name");
-        updated.ReceiverPhone.Should().Be("0922222222");
-        updated.ReceiverAddress.Should().Be("New Address 123");
+        updatedResult.IsSuccess.Should().BeTrue();
+        updatedResult.Value.ReceiverName.Should().Be("New Name");
+        updatedResult.Value.ReceiverPhone.Should().Be("0922222222");
+        updatedResult.Value.ReceiverAddress.Should().Be("New Address 123");
         mockGateway.UpdateOrderCalled.Should().BeTrue();
 
         var shipmentInDb = await context.Shipments.Include(s => s.Events).FirstAsync(s => s.OrderId == orderId);
@@ -393,10 +394,10 @@ public class ShipmentSecurityAndLocationTests
 
         var updateReq = new UpdateRecipientAddressRequest("New Name", "0922222222", "New Address");
 
-        var act = () => service.UpdateRecipientAddressAsync(orderId, updateReq);
+        var result = await service.UpdateRecipientAddressAsync(orderId, updateReq);
 
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("SHIPMENT_ALREADY_PICKED_UP");
-        ex.Which.StatusCode.Should().Be(409);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("SHIPMENT_ALREADY_PICKED_UP");
+        result.Error.StatusCode.Should().Be(409);
     }
 }

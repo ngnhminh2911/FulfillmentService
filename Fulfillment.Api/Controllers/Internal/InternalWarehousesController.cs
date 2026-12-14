@@ -27,17 +27,10 @@ public sealed class InternalWarehousesController : ControllerBase
         => (await _warehouseService.CreateInternalAsync(request, cancellationToken)).ToCreatedResult(this);
 
     [HttpGet("seller/{sellerId:guid}")]
-    public async Task<ActionResult<WarehouseDto>> GetBySellerId(
+    public async Task<IActionResult> GetBySellerId(
         [FromRoute] Guid sellerId,
         CancellationToken cancellationToken)
-    {
-        var warehouse = await _warehouseQueryService.GetBySellerIdAsync(sellerId, cancellationToken);
-        if (warehouse == null)
-        {
-            return NotFound(new { errorCode = "WAREHOUSE_NOT_FOUND", message = $"No active warehouse found for seller '{sellerId}'." });
-        }
-        return Ok(warehouse);
-    }
+        => (await _warehouseQueryService.GetBySellerIdAsync(sellerId, cancellationToken)).ToActionResult(this);
 
     [HttpPut("seller/{sellerId:guid}")]
     public async Task<IActionResult> UpdateBySellerId(

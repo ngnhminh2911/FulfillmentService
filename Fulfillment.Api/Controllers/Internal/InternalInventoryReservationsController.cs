@@ -1,9 +1,9 @@
 namespace Fulfillment.Api.Controllers.Internal;
 
-using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using Fulfillment.Api.Extensions;
 using Fulfillment.Application.Services.Inventory;
 
 [ApiController]
@@ -21,54 +21,41 @@ public sealed class InternalInventoryReservationsController : ControllerBase
     public async Task<IActionResult> CreateReservation(
         [FromBody] CreateReservationRequest request,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.CreateReservationAsync(request, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.CreateReservationAsync(request, cancellationToken)).ToActionResult(this);
 
     [HttpPost("{referenceId}/commit")]
     public async Task<IActionResult> CommitReservation(
         [FromRoute] string referenceId,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.CommitReservationAsync(referenceId, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.CommitReservationAsync(referenceId, cancellationToken)).ToActionResult(this);
 
     [HttpPost("{referenceId}/release")]
     public async Task<IActionResult> ReleaseReservation(
         [FromRoute] string referenceId,
         [FromQuery] string? reason,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.ReleaseReservationAsync(referenceId, reason, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.ReleaseReservationAsync(referenceId, reason, cancellationToken)).ToActionResult(this);
 
     [HttpPost("{referenceId}/release-items")]
     public async Task<IActionResult> ReleaseReservationItems(
         [FromRoute] string referenceId,
         [FromBody] ReleaseReservationItemsRequest request,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.ReleasePartialReservationAsync(referenceId, request, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.ReleasePartialReservationAsync(referenceId, request, cancellationToken)).ToActionResult(this);
 
     [HttpPost("batch-release")]
     public async Task<IActionResult> BatchReleaseReservations(
         [FromBody] BatchReleaseReservationsRequest request,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.BatchReleaseReservationsAsync(request, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.BatchReleaseReservationsAsync(request, cancellationToken)).ToActionResult(this);
 
     [HttpPost("auto-expire")]
     public async Task<IActionResult> AutoExpireReservations(CancellationToken cancellationToken)
     {
-        var expiredCount = await _inventoryAppService.AutoExpireReservationsAsync(cancellationToken);
-        return Ok(new { expiredCount });
+        var result = await _inventoryAppService.AutoExpireReservationsAsync(cancellationToken);
+        return result.IsSuccess
+            ? Ok(new { expiredCount = result.Value })
+            : result.Error.ToProblemResult(HttpContext);
     }
 
     /// <summary>
@@ -78,10 +65,7 @@ public sealed class InternalInventoryReservationsController : ControllerBase
     public async Task<IActionResult> AuctionReserve(
         [FromBody] CreateReservationRequest request,
         CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.CreateReservationAsync(request, cancellationToken);
-        return Ok(result);
-    }
+        => (await _inventoryAppService.CreateReservationAsync(request, cancellationToken)).ToActionResult(this);
 
     /// <summary>
     /// [Auction] Internal endpoint for AuctionService to release item when auction cancelled/expired.
@@ -95,7 +79,6 @@ public sealed class InternalInventoryReservationsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var targetRefId = !string.IsNullOrWhiteSpace(referenceId) ? referenceId : refId ?? string.Empty;
-        var result = await _inventoryAppService.ReleaseReservationAsync(targetRefId, reason ?? "AUCTION_CANCELLED", cancellationToken);
-        return Ok(result);
+        return (await _inventoryAppService.ReleaseReservationAsync(targetRefId, reason ?? "AUCTION_CANCELLED", cancellationToken)).ToActionResult(this);
     }
 }

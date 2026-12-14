@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Fulfillment.Application.Common.Models;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Exceptions;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
@@ -50,10 +51,8 @@ public sealed class ShipmentService : IShipmentService
     private static bool IsAddressIncomplete(Domain.Entities.Warehouse warehouse) =>
         !warehouse.ProvinceId.HasValue || !warehouse.DistrictId.HasValue || string.IsNullOrWhiteSpace(warehouse.WardCode);
 
-    public async Task<ShippingQuoteResponse> CalculateShippingFeeAsync(ShopShippingQuoteRequest request, CancellationToken cancellationToken = default)
+    public async Task<Result<ShippingQuoteResponse>> CalculateShippingFeeAsync(ShopShippingQuoteRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         var carrier = _carrierResolver.Get(request.CarrierCode);
 
         // Simulator is completely decoupled from GHN warehouse checks and external lookups
@@ -79,20 +78,20 @@ public sealed class ShipmentService : IShipmentService
             .FirstOrDefaultAsync(w => w.SellerId == request.SellerId && w.IsActive, cancellationToken);
         if (warehouse is null && request.FromDistrictId <= 0)
         {
-            throw new EntityNotFoundException("WAREHOUSE_NOT_FOUND", "Active warehouse of seller", request.SellerId);
+            return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Active warehouse of seller '{request.SellerId}' was not found.");
         }
 
         int? fromDistrictId = request.FromDistrictId > 0 ? request.FromDistrictId : warehouse?.DistrictId;
         if (!fromDistrictId.HasValue || fromDistrictId.Value <= 0)
         {
-            throw new BusinessRuleValidationException("INVALID_FROM_DISTRICT", "FromDistrictId is required for calculating shipping fee.", 400);
+            return Error.Validation("INVALID_FROM_DISTRICT", "FromDistrictId is required for calculating shipping fee.");
         }
 
         // The seller's own warehouse is the origin only if its whole address was confirmed against the GHN lists when it was saved (the province id is
         // set only by such a save). A caller that names the origin district itself is making an estimate and does not need the warehouse.
         if (warehouse is not null && request.FromDistrictId <= 0 && IsAddressIncomplete(warehouse))
         {
-            throw new BusinessRuleValidationException("WAREHOUSE_ADDRESS_INCOMPLETE", "The warehouse address is not complete or has not been confirmed yet.", 400);
+            return Error.Validation("WAREHOUSE_ADDRESS_INCOMPLETE", "The warehouse address is not complete or has not been confirmed yet.");
         }
 
         var fromAddress = new ShippingAddress(
@@ -135,15 +134,15 @@ public sealed class ShipmentService : IShipmentService
         }
         catch (CarrierTimeoutException)
         {
-            throw new BusinessRuleValidationException("SHIPPING_CARRIER_TIMEOUT", "The shipping carrier did not answer in time.", 503);
+            return Error.Unavailable("SHIPPING_CARRIER_TIMEOUT", "The shipping carrier did not answer in time.");
         }
         catch (CarrierNotFoundException)
         {
-            throw new BusinessRuleValidationException("SHIPPING_CARRIER_NOT_CONFIGURED", "The shipping carrier is not configured.", 503);
+            return Error.Unavailable("SHIPPING_CARRIER_NOT_CONFIGURED", "The shipping carrier is not configured.");
         }
         catch (CarrierIntegrationException ex)
         {
-            throw MapQuoteFailure(ex);
+            return MapQuoteFailure(ex);
         }
     }
 
@@ -152,21 +151,21 @@ public sealed class ShipmentService : IShipmentService
     /// it is reported as 503 with a code of its own, so the caller does not tell the buyer to fix an address that is fine. Only a carrier
     /// answer about the data itself (bad district or ward, bad weight) stays the 400 <c>SHIPPING_QUOTE_FAILED</c>.
     /// </summary>
-    internal static BusinessRuleValidationException MapQuoteFailure(CarrierIntegrationException ex)
+    internal static Error MapQuoteFailure(CarrierIntegrationException ex)
     {
         if (ex.ErrorCode == "SHIPPING_DESTINATION_UNSUPPORTED")
         {
-            return new BusinessRuleValidationException(ex.ErrorCode, ex.Message, 400);
+            return Error.Validation(ex.ErrorCode, ex.Message);
         }
 
         if (ex.ErrorCode is "MISSING_TOKEN")
         {
-            return new BusinessRuleValidationException("SHIPPING_CARRIER_NOT_CONFIGURED", "The shipping carrier is not configured.", 503);
+            return Error.Unavailable("SHIPPING_CARRIER_NOT_CONFIGURED", "The shipping carrier is not configured.");
         }
 
         if (ex.ErrorCode is "HTTP_ERROR")
         {
-            return new BusinessRuleValidationException("SHIPPING_CARRIER_UNAVAILABLE", "The shipping carrier is temporarily unavailable.", 503);
+            return Error.Unavailable("SHIPPING_CARRIER_UNAVAILABLE", "The shipping carrier is temporarily unavailable.");
         }
 
         // For an HTTP answer of the carrier the error code is the name of the status ("Unauthorized", "BadGateway", ...).
@@ -174,21 +173,20 @@ public sealed class ShipmentService : IShipmentService
         {
             if (status is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
             {
-                return new BusinessRuleValidationException("SHIPPING_CARRIER_NOT_CONFIGURED", "The shipping carrier refused the configured credentials.", 503);
+                return Error.Unavailable("SHIPPING_CARRIER_NOT_CONFIGURED", "The shipping carrier refused the configured credentials.");
             }
 
             if ((int)status >= 500 || status is System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.TooManyRequests)
             {
-                return new BusinessRuleValidationException("SHIPPING_CARRIER_UNAVAILABLE", "The shipping carrier is temporarily unavailable.", 503);
+                return Error.Unavailable("SHIPPING_CARRIER_UNAVAILABLE", "The shipping carrier is temporarily unavailable.");
             }
         }
 
-        return new BusinessRuleValidationException("SHIPPING_QUOTE_FAILED", $"Failed to calculate shipping fee: {ex.Message}", 400);
+        return Error.Validation("SHIPPING_QUOTE_FAILED", $"Failed to calculate shipping fee: {ex.Message}");
     }
 
-    public async Task<CreateShipmentResponse> CreateShipmentAsync(CreateShipmentRequest request, CancellationToken cancellationToken = default)
+    public async Task<Result<CreateShipmentResponse>> CreateShipmentAsync(CreateShipmentRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
 
         using var _ = _lockService != null
             ? await _lockService.AcquireLockAsync($"shipment:order:{request.SubOrderId}", cancellationToken: cancellationToken)
@@ -214,8 +212,10 @@ public sealed class ShipmentService : IShipmentService
         var carrierEntity = await _dbContext.Carriers
             .FirstOrDefaultAsync(c => c.Code == carrier.Code && c.IsActive, cancellationToken)
             ?? await _dbContext.Carriers
-                .FirstOrDefaultAsync(c => c.IsActive, cancellationToken)
-                ?? throw new EntityNotFoundException("CARRIER_NOT_FOUND", "Carrier", carrier.Code);
+                .FirstOrDefaultAsync(c => c.IsActive, cancellationToken);
+
+        if (carrierEntity is null)
+            return Error.NotFound("CARRIER_NOT_FOUND", $"Carrier '{carrier.Code}' was not found.");
 
         // The sender is the seller's own active warehouse. Falling back to any other warehouse would send the parcel pickup and the
         // shipping fee to another seller's address, so a seller without one gets WAREHOUSE_NOT_FOUND and no shipment is created.
@@ -224,20 +224,21 @@ public sealed class ShipmentService : IShipmentService
 
         if (warehouse is null && carrier.Code != "SIMULATOR")
         {
-            throw new EntityNotFoundException("WAREHOUSE_NOT_FOUND", "Active warehouse of seller", request.SellerId);
+            return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Active warehouse of seller '{request.SellerId}' was not found.");
         }
 
         if (carrier.Code != "SIMULATOR" && warehouse is not null && IsAddressIncomplete(warehouse))
         {
-            throw new BusinessRuleValidationException("WAREHOUSE_ADDRESS_INCOMPLETE", "The warehouse address is not complete or has not been confirmed yet, so no shipment can be created.", 400);
+            return Error.Validation("WAREHOUSE_ADDRESS_INCOMPLETE", "The warehouse address is not complete or has not been confirmed yet, so no shipment can be created.");
         }
 
         var effectiveWarehouseId = warehouse?.Id;
         if (!effectiveWarehouseId.HasValue || effectiveWarehouseId.Value == Guid.Empty)
         {
             var anyWarehouse = await _dbContext.Warehouses.FirstOrDefaultAsync(cancellationToken);
-            effectiveWarehouseId = anyWarehouse?.Id
-                ?? throw new EntityNotFoundException("WAREHOUSE_NOT_FOUND", "Any active warehouse", request.SellerId);
+            if (anyWarehouse is null)
+                return Error.NotFound("WAREHOUSE_NOT_FOUND", $"No active warehouse was found for seller '{request.SellerId}'.");
+            effectiveWarehouseId = anyWarehouse.Id;
         }
 
         // Construct sender warehouse address (Fix Bug 1: take real warehouse ContactPhone and DistrictId)
@@ -275,7 +276,7 @@ public sealed class ShipmentService : IShipmentService
             !System.Text.RegularExpressions.Regex.IsMatch(warehouse?.ContactPhone?.Trim() ?? "",
                 @"\A(?:0|\+?84)(?:[35789][0-9]{8}|2[0-9]{9})\z"))
         {
-            throw new BusinessRuleValidationException("SELLER_WAREHOUSE_PHONE_INVALID",
+            return new Error("SELLER_WAREHOUSE_PHONE_INVALID",
                 "Update the pickup phone number in the seller's warehouse settings before retrying.", 422);
         }
 
@@ -382,7 +383,7 @@ public sealed class ShipmentService : IShipmentService
             AlreadyExisted: alreadyExistedOnCarrier);
     }
 
-    public async Task<ConfirmReturnResponse> ConfirmReturnAsync(Guid orderId, Guid currentUserId, bool isAdmin = false, CancellationToken cancellationToken = default)
+    public async Task<Result<ConfirmReturnResponse>> ConfirmReturnAsync(Guid orderId, Guid currentUserId, bool isAdmin = false, CancellationToken cancellationToken = default)
     {
         using var _ = _lockService != null
             ? await _lockService.AcquireLockAsync($"shipment:order:{orderId}", cancellationToken: cancellationToken)
@@ -391,8 +392,10 @@ public sealed class ShipmentService : IShipmentService
         var shipment = await _dbContext.Shipments
             .Include(s => s.Items)
             .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s => s.OrderId == orderId || s.Id == orderId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment for Order", orderId);
+            .FirstOrDefaultAsync(s => s.OrderId == orderId || s.Id == orderId, cancellationToken);
+
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment for Order '{orderId}' was not found.");
 
         var isOwner = isAdmin ||
                       (currentUserId != Guid.Empty &&
@@ -400,13 +403,13 @@ public sealed class ShipmentService : IShipmentService
 
         if (!isOwner)
         {
-            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to confirm return for this shipment.", 403);
+            return Error.Forbidden("FORBIDDEN", "You do not have permission to confirm return for this shipment.");
         }
 
         // Only shipments that failed delivery, are on their way back or are marked returned by the carrier can be confirmed for inventory restoration
         if (shipment.Status is not (ShipmentStatus.DeliveryFailed or ShipmentStatus.Returning or ShipmentStatus.Returned))
         {
-            throw new BusinessRuleValidationException("SHIPMENT_NOT_RETURNING", "Shipment is not in a returnable state.", 409);
+            return Error.Conflict("SHIPMENT_NOT_RETURNING", "Shipment is not in a returnable state.");
         }
 
         // Idempotency check via InventoryLedgers: if return was already confirmed and stock restored, return success without duplicate adjustment
@@ -469,7 +472,7 @@ public sealed class ShipmentService : IShipmentService
             Data: new ConfirmReturnData(orderId, totalRestored));
     }
 
-    public async Task<CancelShipmentResponse> CancelShipmentAsync(
+    public async Task<Result<CancelShipmentResponse>> CancelShipmentAsync(
         Guid shipmentId,
         string? reason,
         Guid currentUserId,
@@ -484,8 +487,10 @@ public sealed class ShipmentService : IShipmentService
             .Include(s => s.Warehouse)
             .Include(s => s.Carrier)
             .Include(s => s.Events)
-            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", shipmentId);
+            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken);
+
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment '{shipmentId}' was not found.");
 
         var isOwner = isAdmin ||
                       (currentUserId != Guid.Empty &&
@@ -493,13 +498,13 @@ public sealed class ShipmentService : IShipmentService
 
         if (!isOwner)
         {
-            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to cancel this shipment.", 403);
+            return Error.Forbidden("FORBIDDEN", "You do not have permission to cancel this shipment.");
         }
 
         return await CancelShipmentCoreAsync(shipment, reason, cancellationToken);
     }
 
-    public async Task<CancelShipmentResponse> CancelShipmentByOrderIdAsync(
+    public async Task<Result<CancelShipmentResponse>> CancelShipmentByOrderIdAsync(
         Guid orderId,
         string? reason = null,
         CancellationToken cancellationToken = default)
@@ -512,13 +517,15 @@ public sealed class ShipmentService : IShipmentService
             .Include(s => s.Warehouse)
             .Include(s => s.Carrier)
             .Include(s => s.Events)
-            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment for Order", orderId);
+            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken);
+
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment for Order '{orderId}' was not found.");
 
         return await CancelShipmentCoreAsync(shipment, reason, cancellationToken);
     }
 
-    private async Task<CancelShipmentResponse> CancelShipmentCoreAsync(
+    private async Task<Result<CancelShipmentResponse>> CancelShipmentCoreAsync(
         Domain.Entities.Shipment shipment,
         string? reason,
         CancellationToken cancellationToken)
@@ -536,10 +543,9 @@ public sealed class ShipmentService : IShipmentService
 
         if (shipment.Status == ShipmentStatus.Delivered || shipment.Status == ShipmentStatus.Returned)
         {
-            throw new BusinessRuleValidationException(
+            return Error.Validation(
                 "SHIPMENT_CANNOT_BE_CANCELLED",
-                $"Shipment in status '{shipment.Status}' cannot be cancelled.",
-                400);
+                $"Shipment in status '{shipment.Status}' cannot be cancelled.");
         }
 
         if (!string.IsNullOrWhiteSpace(trackingCode))
@@ -548,10 +554,9 @@ public sealed class ShipmentService : IShipmentService
             var carrierResult = await gateway.CancelAsync(trackingCode, cancellationToken);
             if (!carrierResult.Success)
             {
-                throw new BusinessRuleValidationException(
+                return Error.Validation(
                     "CARRIER_CANCELLATION_FAILED",
-                    carrierResult.Message ?? "Failed to cancel shipment with the shipping carrier.",
-                    400);
+                    carrierResult.Message ?? "Failed to cancel shipment with the shipping carrier.");
             }
         }
 
@@ -578,13 +583,11 @@ public sealed class ShipmentService : IShipmentService
             "Shipment cancelled successfully.");
     }
 
-    public async Task<ShipmentDto> UpdateRecipientAddressAsync(
+    public async Task<Result<ShipmentDto>> UpdateRecipientAddressAsync(
         Guid orderId,
         UpdateRecipientAddressRequest request,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         using var _ = _lockService != null
             ? await _lockService.AcquireLockAsync($"shipment:order:{orderId}", cancellationToken: cancellationToken)
             : null;
@@ -594,15 +597,16 @@ public sealed class ShipmentService : IShipmentService
             .Include(s => s.Events)
             .Include(s => s.Warehouse)
             .Include(s => s.Carrier)
-            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment for Order", orderId);
+            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken);
+
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment for Order '{orderId}' was not found.");
 
         if (shipment.Status is not (ShipmentStatus.ReadyToPick or ShipmentStatus.Packed))
         {
-            throw new BusinessRuleValidationException(
+            return Error.Conflict(
                 "SHIPMENT_ALREADY_PICKED_UP",
-                "Cannot change recipient address because the shipment is already being processed or picked up by carrier.",
-                409);
+                "Cannot change recipient address because the shipment is already being processed or picked up by carrier.");
         }
 
         var trackingCode = shipment.GhnOrderCode ?? shipment.TrackingNumber;
@@ -642,7 +646,7 @@ public sealed class ShipmentService : IShipmentService
         return ShipmentMapper.ToDto(shipment);
     }
 
-    public async Task<ShipmentDto> SyncStatusAsync(
+    public async Task<Result<ShipmentDto>> SyncStatusAsync(
         Guid shipmentId,
         Guid currentUserId = default,
         bool isAdminOrStaff = false,
@@ -652,15 +656,19 @@ public sealed class ShipmentService : IShipmentService
             .Include(s => s.Items)
             .Include(s => s.Events)
             .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", shipmentId);
+            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken);
 
-        ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment '{shipmentId}' was not found.");
+
+        var access = ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
+        if (access.IsFailure)
+            return access.Error;
 
         return await SyncStatusCoreAsync(shipment, cancellationToken);
     }
 
-    public async Task<ShipmentDto> SyncStatusByOrderIdAsync(
+    public async Task<Result<ShipmentDto>> SyncStatusByOrderIdAsync(
         Guid orderId,
         CancellationToken cancellationToken = default)
     {
@@ -668,13 +676,15 @@ public sealed class ShipmentService : IShipmentService
             .Include(s => s.Items)
             .Include(s => s.Events)
             .Include(s => s.Warehouse)
-            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment for Order", orderId);
+            .FirstOrDefaultAsync(s => s.OrderId == orderId, cancellationToken);
+
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment for Order '{orderId}' was not found.");
 
         return await SyncStatusCoreAsync(shipment, cancellationToken);
     }
 
-    private async Task<ShipmentDto> SyncStatusCoreAsync(
+    private async Task<Result<ShipmentDto>> SyncStatusCoreAsync(
         Domain.Entities.Shipment shipment,
         CancellationToken cancellationToken)
     {
@@ -780,7 +790,7 @@ public sealed class ShipmentService : IShipmentService
         return ShipmentMapper.ToDto(shipment);
     }
 
-    public async Task<PrintShippingLabelResponse> GetPrintLabelAsync(
+    public async Task<Result<PrintShippingLabelResponse>> GetPrintLabelAsync(
         Guid shipmentId,
         string pageSize,
         Guid currentUserId,
@@ -790,8 +800,10 @@ public sealed class ShipmentService : IShipmentService
         var shipment = await _dbContext.Shipments
             .Include(s => s.Warehouse)
             .Include(s => s.Carrier)
-            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", shipmentId);
+            .FirstOrDefaultAsync(s => s.Id == shipmentId, cancellationToken);
+
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment '{shipmentId}' was not found.");
 
         var isOwner = isAdmin ||
                       (currentUserId != Guid.Empty &&
@@ -799,16 +811,15 @@ public sealed class ShipmentService : IShipmentService
 
         if (!isOwner)
         {
-            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to print label for this shipment.", 403);
+            return Error.Forbidden("FORBIDDEN", "You do not have permission to print label for this shipment.");
         }
 
         var trackingCode = shipment.GhnOrderCode ?? shipment.TrackingNumber;
         if (string.IsNullOrWhiteSpace(trackingCode))
         {
-            throw new BusinessRuleValidationException(
+            return Error.Validation(
                 "SHIPMENT_TRACKING_NOT_FOUND",
-                "Shipment does not have a valid carrier tracking number.",
-                400);
+                "Shipment does not have a valid carrier tracking number.");
         }
 
         var normalizedPageSize = pageSize?.Trim().ToUpperInvariant() switch
@@ -872,7 +883,7 @@ public sealed class ShipmentService : IShipmentService
         _ => ShipmentEventStatus.InTransit
     };
 
-    private static ShipmentStatus ParseTargetStatus(string status)
+    private static Result<ShipmentStatus> ParseTargetStatus(string status)
     {
         if (Enum.TryParse<ShipmentStatus>(status, ignoreCase: true, out var parsed))
             return parsed;
@@ -889,24 +900,22 @@ public sealed class ShipmentService : IShipmentService
             "waiting_to_return" or "return" or "returning" or "return_transporting" or "return_sorting" => ShipmentStatus.Returning,
             "returned" or "return_to_origin" => ShipmentStatus.Returned,
             "cancel" or "cancelled" => ShipmentStatus.Cancelled,
-            _ => throw new BusinessRuleValidationException("VAL_INVALID_STATUS", $"Status '{status}' is not recognized.", 400)
+            _ => Error.Validation("VAL_INVALID_STATUS", $"Status '{status}' is not recognized.")
         };
     }
 
-    public async Task<SimulateShipperStatusResponse> SimulateShipperStatusAsync(
+    public async Task<Result<SimulateShipperStatusResponse>> SimulateShipperStatusAsync(
         SimulateShipperStatusRequest request,
         string? trackingNumber = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         var effectiveTracking = !string.IsNullOrWhiteSpace(trackingNumber)
             ? trackingNumber
             : request.TrackingNumber;
 
         if (string.IsNullOrWhiteSpace(effectiveTracking))
         {
-            throw new BusinessRuleValidationException("VAL_INVALID_INPUT", "Tracking number or order identifier is required.", 400);
+            return Error.Validation("VAL_INVALID_INPUT", "Tracking number or order identifier is required.");
         }
 
         var trimmed = effectiveTracking.Trim();
@@ -923,20 +932,25 @@ public sealed class ShipmentService : IShipmentService
                                       (s.SubOrderNo != null && s.SubOrderNo.ToLower() == trimmedLower) ||
                                       s.ClientOrderCode == trimmed ||
                                       (isGuid && (s.OrderId == orderGuid || s.Id == orderGuid)),
-                                 cancellationToken)
-            ?? throw new EntityNotFoundException("SHIPMENT_NOT_FOUND", "Shipment", effectiveTracking);
+                                 cancellationToken);
 
-        var targetStatus = ParseTargetStatus(request.Status);
+        if (shipment is null)
+            return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment '{effectiveTracking}' was not found.");
+
+        var targetStatusResult = ParseTargetStatus(request.Status);
+        if (targetStatusResult.IsFailure)
+            return targetStatusResult.Error;
+
+        var targetStatus = targetStatusResult.Value;
         var previousStatus = shipment.Status;
 
         if (!request.Force &&
             !ShipmentStatusTransitions.IsForward(previousStatus, targetStatus) &&
             !ShipmentStatusTransitions.IsRepeatedFailedAttempt(previousStatus, targetStatus))
         {
-            throw new BusinessRuleValidationException(
+            return Error.Validation(
                 "INVALID_STATUS_TRANSITION",
-                $"Cannot transition shipment from '{previousStatus}' to '{targetStatus}'. Life-cycle transitions must move forward.",
-                400);
+                $"Cannot transition shipment from '{previousStatus}' to '{targetStatus}'. Life-cycle transitions must move forward.");
         }
 
         shipment.Status = targetStatus;

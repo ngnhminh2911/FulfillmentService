@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Excel;
 using Microsoft.EntityFrameworkCore;
@@ -21,20 +22,22 @@ public sealed class InventoryExportService : IInventoryExportService
         _excelExporter = excelExporter;
     }
 
-    public async Task<byte[]> ExportLedgersExcelAsync(
+    public async Task<Result<byte[]>> ExportLedgersExcelAsync(
         InventoryLedgerFilterRequest request,
         Guid currentUserId,
         bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         if (_excelExporter == null)
         {
-            throw new InvalidOperationException("Excel exporter service is not configured.");
+            return Error.Unavailable("EXCEL_EXPORTER_NOT_CONFIGURED", "Excel exporter service is not configured.");
         }
 
-        var effectiveWarehouseId = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, request.WarehouseId, currentUserId, isAdmin, cancellationToken);
+        var warehouseResult = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, request.WarehouseId, currentUserId, isAdmin, cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
+
+        var effectiveWarehouseId = warehouseResult.Value;
         var warehouse = await _dbContext.Warehouses
             .AsNoTracking()
             .FirstOrDefaultAsync(w => w.Id == effectiveWarehouseId, cancellationToken);

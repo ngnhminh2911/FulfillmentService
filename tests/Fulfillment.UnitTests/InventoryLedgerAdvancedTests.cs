@@ -133,7 +133,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             PageSize: 10);
 
         // Act
-        var response = await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false);
+        var response = (await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false)).Value;
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(4);
@@ -152,7 +152,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             MovementType: "INTAKE");
 
         // Act
-        var response = await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false);
+        var response = (await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false)).Value;
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(2);
@@ -171,7 +171,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             ReferenceId: "ORD-9999");
 
         // Act
-        var response = await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false);
+        var response = (await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false)).Value;
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(1);
@@ -183,7 +183,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
     public async Task GetLedgersByReference_ShouldReturnLinkedMovements()
     {
         // Act
-        var ledgers = await _queryService.GetLedgersByReferenceAsync("ORDER", "ORD-9999", _sellerId, isAdmin: false);
+        var ledgers = (await _queryService.GetLedgersByReferenceAsync("ORDER", "ORD-9999", _sellerId, isAdmin: false)).Value;
 
         // Assert
         ledgers.Should().HaveCount(1);
@@ -198,7 +198,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
         var request = new InventoryLedgerFilterRequest(WarehouseId: _warehouseId);
 
         // Act
-        var excelBytes = await _exportService.ExportLedgersExcelAsync(request, _sellerId, isAdmin: false);
+        var excelBytes = (await _exportService.ExportLedgersExcelAsync(request, _sellerId, isAdmin: false)).Value;
 
         // Assert
         excelBytes.Should().NotBeNull();

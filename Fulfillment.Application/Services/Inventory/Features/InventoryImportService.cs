@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.AI;
 using Fulfillment.Application.Interfaces.Excel;
@@ -27,7 +28,7 @@ public sealed class InventoryImportService : IInventoryImportService
         _excelParser = excelParser;
     }
 
-    public async Task<InventoryImportPreviewResponse> PreviewImportAsync(
+    public async Task<Result<InventoryImportPreviewResponse>> PreviewImportAsync(
         Stream fileStream,
         string fileName,
         Guid? warehouseId,
@@ -35,15 +36,16 @@ public sealed class InventoryImportService : IInventoryImportService
         bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(fileStream);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-
         if (_excelParser == null)
         {
-            throw new InvalidOperationException("Excel parser service is not configured.");
+            return Error.Unavailable("EXCEL_PARSER_NOT_CONFIGURED", "Excel parser service is not configured.");
         }
 
-        var effectiveWarehouseId = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, warehouseId, currentUserId, isAdmin, cancellationToken);
+        var warehouseResult = await InventoryHelpers.ResolveEffectiveWarehouseIdAsync(_dbContext, warehouseId, currentUserId, isAdmin, cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
+
+        var effectiveWarehouseId = warehouseResult.Value;
 
         if (fileStream.CanSeek)
         {

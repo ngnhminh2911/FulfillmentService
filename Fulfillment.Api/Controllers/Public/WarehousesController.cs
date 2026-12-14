@@ -56,15 +56,7 @@ public class WarehousesController : ControllerBase
 
     [HttpGet("seller/{sellerId:guid}")]
     public async Task<IActionResult> GetBySellerId([FromRoute] Guid sellerId, CancellationToken ct)
-    {
-        var warehouse = await _warehouseQueryService.GetBySellerIdAsync(sellerId, ct);
-        if (warehouse == null)
-        {
-            return this.NotFoundError("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{sellerId}'.");
-        }
-
-        return Ok(warehouse);
-    }
+        => (await _warehouseQueryService.GetBySellerIdAsync(sellerId, ct)).ToActionResult(this);
 
     [HttpGet("me")]
     [RequireRole("seller")]

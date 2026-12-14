@@ -103,7 +103,7 @@ public sealed class ShippingController : ControllerBase
     /// </summary>
     [HttpPost("quote")]
     [AllowAnonymous]
-    public async Task<ActionResult<ShippingQuoteResponse>> Quote(
+    public async Task<IActionResult> Quote(
         [FromBody] ShopShippingQuoteRequest request,
         [FromHeader(Name = "X-Carrier-Code")] string? headerCarrierCode,
         CancellationToken cancellationToken)
@@ -112,6 +112,6 @@ public sealed class ShippingController : ControllerBase
             ? request with { CarrierCode = headerCarrierCode }
             : request;
         var result = await _shipmentService.CalculateShippingFeeAsync(effectiveRequest, cancellationToken);
-        return Ok(result);
+        return result.ToActionResult(this);
     }
 }

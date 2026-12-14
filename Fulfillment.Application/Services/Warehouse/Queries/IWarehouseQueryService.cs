@@ -10,7 +10,7 @@ public interface IWarehouseQueryService
 {
     Task<Result<WarehouseDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
-    Task<WarehouseDto?> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default);
+    Task<Result<WarehouseDto>> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default);
 
     Task<WarehouseDto?> GetForSellerAsync(
         Guid userId,

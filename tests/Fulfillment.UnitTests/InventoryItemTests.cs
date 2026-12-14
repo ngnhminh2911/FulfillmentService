@@ -54,10 +54,11 @@ public class InventoryItemTests : IDisposable
         var request = new DeclareInventoryRequest(skuId, _warehouseId, 50, "Initial declaration");
 
         // Act
-        var response = await _service.DeclareInventoryAsync(request);
+        var result = await _service.DeclareInventoryAsync(request);
 
         // Assert
-        response.Should().NotBeNull();
+        result.IsSuccess.Should().BeTrue();
+        var response = result.Value;
         response.SkuId.Should().Be(skuId);
         response.TotalQuantity.Should().Be(50);
         response.AvailableQuantity.Should().Be(50);
@@ -76,10 +77,10 @@ public class InventoryItemTests : IDisposable
         // Arrange
         var skuId = Guid.NewGuid();
         var request = new DeclareInventoryRequest(skuId, _warehouseId, 50, "First declaration");
-        var firstResponse = await _service.DeclareInventoryAsync(request);
+        var firstResponse = (await _service.DeclareInventoryAsync(request)).Value;
 
         // Act - Idempotent declaration should not throw, returns existing item
-        var secondResponse = await _service.DeclareInventoryAsync(request);
+        var secondResponse = (await _service.DeclareInventoryAsync(request)).Value;
 
         // Assert
         secondResponse.Should().NotBeNull();
@@ -98,7 +99,7 @@ public class InventoryItemTests : IDisposable
         var request = new AdjustInventoryRequest(skuId, InventoryAdjustmentType.Intake, 20, "Restock batch");
 
         // Act
-        var response = await _service.AdjustInventoryAsync(request);
+        var response = (await _service.AdjustInventoryAsync(request)).Value;
 
         // Assert
         response.TotalQuantity.Should().Be(50);
@@ -116,7 +117,7 @@ public class InventoryItemTests : IDisposable
     {
         // Arrange
         var skuId = Guid.NewGuid();
-        var declared = await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuId, _warehouseId, 10));
+        var declared = (await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuId, _warehouseId, 10))).Value;
 
         // Reserve 8 items
         var item = await _dbContext.InventoryItems.FirstAsync(i => i.Id == declared.Id);
@@ -125,10 +126,10 @@ public class InventoryItemTests : IDisposable
 
         // Act: Reduce by 5 (Total becomes 5, but Reserved is 8 => illegal!)
         var request = new AdjustInventoryRequest(skuId, InventoryAdjustmentType.Adjust, -5, "Damaged items");
-        var act = async () => await _service.AdjustInventoryAsync(request);
+        var result = await _service.AdjustInventoryAsync(request);
 
         // Assert
-        await act.Should().ThrowAsync<BusinessRuleValidationException>();
+        result.IsFailure.Should().BeTrue();
     }
 
     [Fact]
@@ -138,7 +139,8 @@ public class InventoryItemTests : IDisposable
         var result = await _queryService.GetBySkuIdAsync(Guid.NewGuid());
 
         // Assert
-        result.Should().BeNull();
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(404);
     }
 
     [Fact]
@@ -153,7 +155,7 @@ public class InventoryItemTests : IDisposable
         await _service.DeclareInventoryAsync(new DeclareInventoryRequest(sku2, _warehouseId, 20));
 
         // Act
-        var list = await _queryService.GetByListSkuAsync(new List<Guid> { sku1, sku2, skuFake });
+        var list = (await _queryService.GetByListSkuAsync(new List<Guid> { sku1, sku2, skuFake })).Value;
 
         // Assert
         list.Should().HaveCount(2);
@@ -211,7 +213,7 @@ public class InventoryItemTests : IDisposable
             WarehouseId: _warehouseId);
 
         // Act
-        var response = await _service.BatchAdjustInventoryAsync(request);
+        var response = (await _service.BatchAdjustInventoryAsync(request)).Value;
 
         // Assert
         response.WarehouseId.Should().Be(_warehouseId);
@@ -259,13 +261,13 @@ public class InventoryItemTests : IDisposable
             WarehouseId: _warehouseId);
 
         // Act
-        var act = async () => await _service.BatchAdjustInventoryAsync(request);
+        var result = await _service.BatchAdjustInventoryAsync(request);
 
         // Assert
-        await act.Should().ThrowAsync<BusinessRuleValidationException>();
+        result.IsFailure.Should().BeTrue();
 
-        var validItemAfter = await _queryService.GetBySkuIdAsync(skuValid);
-        validItemAfter!.TotalQuantity.Should().Be(20);
+        var validItemAfter = (await _queryService.GetBySkuIdAsync(skuValid)).Value;
+        validItemAfter.TotalQuantity.Should().Be(20);
     }
 
     [Fact]
@@ -294,11 +296,11 @@ public class InventoryItemTests : IDisposable
             WarehouseId: warehouseId);
 
         // Act
-        var act = async () => await _service.BatchAdjustInventoryAsync(request, otherSellerId, isAdmin: false);
+        var result = await _service.BatchAdjustInventoryAsync(request, otherSellerId, isAdmin: false);
 
         // Assert
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.StatusCode.Should().Be(403);
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(403);
     }
 
     [Fact]
@@ -310,10 +312,10 @@ public class InventoryItemTests : IDisposable
             WarehouseId: _warehouseId);
 
         // Act
-        var act = async () => await _service.BatchAdjustInventoryAsync(request);
+        var result = await _service.BatchAdjustInventoryAsync(request);
 
         // Assert
-        await act.Should().ThrowAsync<BusinessRuleValidationException>();
+        result.IsFailure.Should().BeTrue();
     }
 
     [Fact]
@@ -324,11 +326,11 @@ public class InventoryItemTests : IDisposable
         var request = new AdjustInventoryRequest(undeclaredSku, InventoryAdjustmentType.Intake, 10, "Restock unapproved SKU", _warehouseId);
 
         // Act
-        var act = async () => await _service.AdjustInventoryAsync(request);
+        var result = await _service.AdjustInventoryAsync(request);
 
         // Assert
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("SKU_NOT_INITIALIZED");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("SKU_NOT_INITIALIZED");
     }
 
     [Fact]
@@ -348,10 +350,10 @@ public class InventoryItemTests : IDisposable
             WarehouseId: _warehouseId);
 
         // Act
-        var act = async () => await _service.BatchAdjustInventoryAsync(request);
+        var result = await _service.BatchAdjustInventoryAsync(request);
 
         // Assert
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("SKU_NOT_INITIALIZED");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("SKU_NOT_INITIALIZED");
     }
 }

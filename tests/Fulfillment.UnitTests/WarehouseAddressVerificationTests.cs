@@ -186,9 +186,10 @@ public sealed class WarehouseAddressVerificationTests
         var (db, service, gateway, seller) = await ShipperAsync(province, district, ward);
         using var _ = db;
 
-        var act = () => service.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500));
+        var result = await service.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500));
 
-        (await act.Should().ThrowAsync<BusinessRuleValidationException>()).Which.ErrorCode.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
         gateway.Calls.Should().Be(0);
     }
 
@@ -198,9 +199,10 @@ public sealed class WarehouseAddressVerificationTests
         var (db, service, gateway, seller) = await ShipperAsync(null, 1442, "20101");
         using var _ = db;
 
-        var quote = await service.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 1442, 1442, "20101", 500));
+        var quoteResult = await service.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 1442, 1442, "20101", 500));
 
-        quote.Fee.Should().BeGreaterThan(0);
+        quoteResult.IsSuccess.Should().BeTrue();
+        quoteResult.Value.Fee.Should().BeGreaterThan(0);
         gateway.Calls.Should().Be(1);
     }
 
@@ -210,11 +212,12 @@ public sealed class WarehouseAddressVerificationTests
         var (db, service, gateway, seller) = await ShipperAsync(null, 1442, "20101");
         using var _ = db;
 
-        var act = () => service.CreateShipmentAsync(new CreateShipmentRequest(
+        var result = await service.CreateShipmentAsync(new CreateShipmentRequest(
             OrderId: Guid.NewGuid(), SubOrderId: Guid.NewGuid(), SellerId: seller, RecipientName: "A", RecipientPhone: "0912345678",
             ShippingAddress: "12 Nguyen Hue", ToDistrictId: 1442, ToWardCode: "20101"));
 
-        (await act.Should().ThrowAsync<BusinessRuleValidationException>()).Which.ErrorCode.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
         gateway.Calls.Should().Be(0);
     }
 

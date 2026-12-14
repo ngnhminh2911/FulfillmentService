@@ -62,10 +62,11 @@ public class InventoryLedgerTests : IDisposable
             ReservationId: null);
 
         // Act
-        var response = await _service.RecordLedgerEntryAsync(request);
+        var result = await _service.RecordLedgerEntryAsync(request);
 
         // Assert
-        response.Should().NotBeNull();
+        result.IsSuccess.Should().BeTrue();
+        var response = result.Value;
         response.SkuId.Should().Be(_skuId);
         response.MovementType.Should().Be(InventoryMovementTypes.Inbound);
         response.Quantity.Should().Be(25);
@@ -87,10 +88,11 @@ public class InventoryLedgerTests : IDisposable
             Quantity: 10);
 
         // Act
-        var act = async () => await _service.RecordLedgerEntryAsync(request);
+        var result = await _service.RecordLedgerEntryAsync(request);
 
         // Assert
-        await act.Should().ThrowAsync<EntityNotFoundException>();
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(404);
     }
 
     [Fact]
@@ -109,9 +111,11 @@ public class InventoryLedgerTests : IDisposable
         await _dbContext.SaveChangesAsync();
 
         // Act
-        var ledgers = await _queryService.GetLedgersBySkuIdAsync(_skuId);
+        var result = await _queryService.GetLedgersBySkuIdAsync(_skuId);
 
         // Assert
+        result.IsSuccess.Should().BeTrue();
+        var ledgers = result.Value;
         ledgers.Should().HaveCount(2);
         ledgers[0].Note.Should().Be("Second", "Most recent ledger must be first");
         ledgers[1].Note.Should().Be("First");
@@ -121,9 +125,10 @@ public class InventoryLedgerTests : IDisposable
     public async Task GetLedgersBySkuId_WhenSkuNotFound_ShouldThrowEntityNotFoundException()
     {
         // Act
-        var act = async () => await _queryService.GetLedgersBySkuIdAsync(Guid.NewGuid());
+        var result = await _queryService.GetLedgersBySkuIdAsync(Guid.NewGuid());
 
         // Assert
-        await act.Should().ThrowAsync<EntityNotFoundException>();
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(404);
     }
 }

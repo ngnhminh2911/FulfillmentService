@@ -2,26 +2,24 @@ namespace Fulfillment.Application.Services.Shipment;
 
 using System;
 using System.Linq;
-using Fulfillment.Application.Exceptions;
-using Fulfillment.Domain.Exceptions;
+using Fulfillment.Application.Common.Results;
 
 internal static class ShipmentMapper
 {
-    public static void ValidateAccess(Domain.Entities.Shipment shipment, Guid currentUserId, bool isAdminOrStaff)
+    public static Result ValidateAccess(Domain.Entities.Shipment shipment, Guid currentUserId, bool isAdminOrStaff)
     {
         if (isAdminOrStaff || currentUserId == Guid.Empty)
         {
-            return;
+            return Result.Success();
         }
 
         var isOwner = (shipment.Warehouse != null && shipment.Warehouse.SellerId == currentUserId) ||
                       shipment.CreatedBy == currentUserId ||
                       (shipment.BuyerId.HasValue && shipment.BuyerId.Value == currentUserId);
 
-        if (!isOwner)
-        {
-            throw new BusinessRuleValidationException("FORBIDDEN", "You do not have permission to view this shipment.", 403);
-        }
+        return isOwner
+            ? Result.Success()
+            : Result.Failure(Error.Forbidden("FORBIDDEN", "You do not have permission to view this shipment."));
     }
 
     public static ShipmentDto ToDto(Domain.Entities.Shipment s)

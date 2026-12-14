@@ -119,9 +119,10 @@ public class ConfirmReturnTests
 
         var result = await service.ConfirmReturnAsync(orderId, sellerId);
 
-        result.Success.Should().BeTrue();
-        result.Code.Should().Be("STOCK_RESTORED");
-        result.Data.RestoredStock.Should().Be(2);
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Success.Should().BeTrue();
+        result.Value.Code.Should().Be("STOCK_RESTORED");
+        result.Value.Data.RestoredStock.Should().Be(2);
 
         var inv = await context.InventoryItems.FirstAsync(i => i.SkuId == skuId && i.WarehouseId == warehouseId);
         inv.AvailableQuantity.Should().Be(12);
@@ -137,13 +138,15 @@ public class ConfirmReturnTests
         var (context, service, sellerId, orderId, skuId, warehouseId) = await SetupShipmentAsync(ShipmentStatus.DeliveryFailed);
 
         var first = await service.ConfirmReturnAsync(orderId, sellerId);
-        first.Code.Should().Be("STOCK_RESTORED");
-        first.Data.RestoredStock.Should().Be(2);
+        first.IsSuccess.Should().BeTrue();
+        first.Value.Code.Should().Be("STOCK_RESTORED");
+        first.Value.Data.RestoredStock.Should().Be(2);
 
         var second = await service.ConfirmReturnAsync(orderId, sellerId);
-        second.Success.Should().BeTrue();
-        second.Code.Should().Be("ALREADY_RETURNED");
-        second.Data.RestoredStock.Should().Be(0);
+        second.IsSuccess.Should().BeTrue();
+        second.Value.Success.Should().BeTrue();
+        second.Value.Code.Should().Be("ALREADY_RETURNED");
+        second.Value.Data.RestoredStock.Should().Be(0);
 
         var inv = await context.InventoryItems.FirstAsync(i => i.SkuId == skuId && i.WarehouseId == warehouseId);
         inv.AvailableQuantity.Should().Be(12);
@@ -163,11 +166,11 @@ public class ConfirmReturnTests
     {
         var (context, service, sellerId, orderId, skuId, warehouseId) = await SetupShipmentAsync(status);
 
-        var act = () => service.ConfirmReturnAsync(orderId, sellerId);
+        var result = await service.ConfirmReturnAsync(orderId, sellerId);
 
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("SHIPMENT_NOT_RETURNING");
-        ex.Which.StatusCode.Should().Be(409);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("SHIPMENT_NOT_RETURNING");
+        result.Error.StatusCode.Should().Be(409);
 
         var inv = await context.InventoryItems.FirstAsync(i => i.SkuId == skuId && i.WarehouseId == warehouseId);
         inv.AvailableQuantity.Should().Be(10);
@@ -180,8 +183,9 @@ public class ConfirmReturnTests
 
         var result = await service.ConfirmReturnAsync(orderId, sellerId);
 
-        result.Success.Should().BeTrue();
-        result.Code.Should().Be("STOCK_RESTORED");
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Success.Should().BeTrue();
+        result.Value.Code.Should().Be("STOCK_RESTORED");
 
         var shipment = await context.Shipments.FirstAsync(s => s.OrderId == orderId);
         shipment.Status.Should().Be(ShipmentStatus.DeliveryFailed); // Remains for carrier to update
@@ -196,11 +200,11 @@ public class ConfirmReturnTests
         var (context, service, _, orderId, _, _) = await SetupShipmentAsync(ShipmentStatus.DeliveryFailed);
         var intruderId = Guid.NewGuid();
 
-        var act = () => service.ConfirmReturnAsync(orderId, intruderId);
+        var result = await service.ConfirmReturnAsync(orderId, intruderId);
 
-        var ex = await act.Should().ThrowAsync<BusinessRuleValidationException>();
-        ex.Which.ErrorCode.Should().Be("FORBIDDEN");
-        ex.Which.StatusCode.Should().Be(403);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("FORBIDDEN");
+        result.Error.StatusCode.Should().Be(403);
     }
 
     [Fact]
@@ -211,8 +215,9 @@ public class ConfirmReturnTests
 
         var result = await service.ConfirmReturnAsync(orderId, adminId, isAdmin: true);
 
-        result.Success.Should().BeTrue();
-        result.Code.Should().Be("STOCK_RESTORED");
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Success.Should().BeTrue();
+        result.Value.Code.Should().Be("STOCK_RESTORED");
 
         var inv = await context.InventoryItems.FirstAsync(i => i.SkuId == skuId && i.WarehouseId == warehouseId);
         inv.AvailableQuantity.Should().Be(12);
@@ -225,8 +230,9 @@ public class ConfirmReturnTests
 
         var result = await service.ConfirmReturnAsync(orderId, sellerId);
 
-        result.Success.Should().BeTrue();
-        result.Code.Should().Be("STOCK_RESTORED");
-        result.Data.RestoredStock.Should().Be(0);
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Success.Should().BeTrue();
+        result.Value.Code.Should().Be("STOCK_RESTORED");
+        result.Value.Data.RestoredStock.Should().Be(0);
     }
 }
