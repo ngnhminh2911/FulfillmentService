@@ -19,5 +19,7 @@ public interface IFulfillmentDbContext
     DbSet<WebhookAuditLog> WebhookAuditLogs { get; }
     DbSet<AuditLog> AuditLogs { get; }
 
+    DbSet<T> Set<T>() where T : class;
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

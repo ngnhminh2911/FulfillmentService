@@ -29,29 +29,7 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
 
     public async Task<WarehouseDto?> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default)
     {
-        var warehouse = await _dbContext.Warehouses
-            .AsNoTracking()
-            .FirstOrDefaultAsync(w => w.SellerId == sellerId && w.IsActive, cancellationToken);
-
-        if (warehouse == null)
-        {
-            var seedUserId = Guid.Parse("cccccccc-3333-3333-3333-333333333333");
-            var seedProfileId = Guid.Parse("cccccccc-3333-3333-3333-333333333334");
-
-            if (sellerId == seedUserId)
-            {
-                warehouse = await _dbContext.Warehouses
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(w => w.SellerId == seedProfileId && w.IsActive, cancellationToken);
-            }
-            else if (sellerId == seedProfileId)
-            {
-                warehouse = await _dbContext.Warehouses
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(w => w.SellerId == seedUserId && w.IsActive, cancellationToken);
-            }
-        }
-
+        var warehouse = await FindActiveBySellerAsync(sellerId, cancellationToken);
         return warehouse == null ? null : WarehouseMapper.ToDto(warehouse);
     }
 
@@ -62,17 +40,13 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
         string? address = null,
         CancellationToken cancellationToken = default)
     {
-        var warehouse = await _dbContext.Warehouses
-            .AsNoTracking()
-            .FirstOrDefaultAsync(w => w.SellerId == userId && w.IsActive, cancellationToken);
+        var warehouse = await FindActiveBySellerAsync(userId, cancellationToken);
         if (warehouse is not null)
             return WarehouseMapper.ToDto(warehouse);
 
         if (sellerProfileId.HasValue && sellerProfileId.Value != Guid.Empty)
         {
-            var legacy = await _dbContext.Warehouses
-                .AsNoTracking()
-                .FirstOrDefaultAsync(w => w.SellerId == sellerProfileId.Value && w.IsActive, cancellationToken);
+            var legacy = await FindActiveBySellerAsync(sellerProfileId.Value, cancellationToken);
             if (legacy is not null)
                 return WarehouseMapper.ToDto(legacy);
         }
@@ -94,10 +68,7 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
             .OrderBy(w => w.Name)
             .Skip((safePage - 1) * safePageSize)
             .Take(safePageSize)
-            .Select(w => new WarehouseDto(
-                w.Id, w.Code, w.Name, w.Address, w.ContactPhone,
-                w.ProvinceName, w.DistrictId, w.WardCode, w.GhnShopId,
-                !w.IsActive, w.SellerId, w.ProvinceId))
+            .Select(WarehouseMapper.DtoProjection)
             .ToListAsync(cancellationToken);
 
         return new PagedData<WarehouseDto>(items, PaginationMetadata.Create(safePage, safePageSize, totalCount));
@@ -148,12 +119,14 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
             .OrderByDescending(w => w.CreatedAt)
             .Skip((safePage - 1) * safePageSize)
             .Take(safePageSize)
-            .Select(w => new WarehouseDto(
-                w.Id, w.Code, w.Name, w.Address, w.ContactPhone,
-                w.ProvinceName, w.DistrictId, w.WardCode, w.GhnShopId,
-                !w.IsActive, w.SellerId, w.ProvinceId))
+            .Select(WarehouseMapper.DtoProjection)
             .ToListAsync(cancellationToken);
 
         return new PagedData<WarehouseDto>(items, PaginationMetadata.Create(safePage, safePageSize, totalCount));
     }
+
+    private Task<Warehouse?> FindActiveBySellerAsync(Guid sellerId, CancellationToken cancellationToken) =>
+        _dbContext.Warehouses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(w => w.SellerId == sellerId && w.IsActive, cancellationToken);
 }

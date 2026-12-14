@@ -264,28 +264,22 @@ public class WarehouseService : IWarehouseService
 
     // ==================== PRIVATE SHARED HELPERS ====================
 
-    private async Task<Result> EnsureSellerAvailableAsync(Guid? sellerId, CancellationToken cancellationToken)
+    private Task<Result> EnsureSellerAvailableAsync(Guid? sellerId, CancellationToken cancellationToken)
     {
         if (!sellerId.HasValue)
-            return Result.Success();
+            return Task.FromResult(Result.Success());
 
-        var alreadyExists = await _dbContext.Warehouses
-            .AnyAsync(w => w.SellerId == sellerId.Value && w.IsActive, cancellationToken);
-
-        return alreadyExists
-            ? Result.Failure(Error.Validation("SELLER_ALREADY_HAS_WAREHOUSE", "A warehouse is already registered for this seller account."))
-            : Result.Success();
+        return _dbContext.EnsureNotExistsAsync<Warehouse>(
+            w => w.SellerId == sellerId.Value && w.IsActive,
+            Error.Validation("SELLER_ALREADY_HAS_WAREHOUSE", "A warehouse is already registered for this seller account."),
+            cancellationToken);
     }
 
-    private async Task<Result> EnsureCodeAvailableAsync(string normalizedCode, CancellationToken cancellationToken)
-    {
-        var isCodeTaken = await _dbContext.Warehouses
-            .AnyAsync(w => w.Code == normalizedCode, cancellationToken);
-
-        return isCodeTaken
-            ? Result.Failure(Error.Validation("WAREHOUSE_CODE_TAKEN", $"Warehouse code '{normalizedCode}' is already in use."))
-            : Result.Success();
-    }
+    private Task<Result> EnsureCodeAvailableAsync(string normalizedCode, CancellationToken cancellationToken) =>
+        _dbContext.EnsureNotExistsAsync<Warehouse>(
+            w => w.Code == normalizedCode,
+            Error.Validation("WAREHOUSE_CODE_TAKEN", $"Warehouse code '{normalizedCode}' is already in use."),
+            cancellationToken);
 
     private async Task<Result<Warehouse>> GetOwnedWarehouseOrFailureAsync(
         Guid id,

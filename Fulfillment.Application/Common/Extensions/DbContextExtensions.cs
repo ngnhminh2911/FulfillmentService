@@ -1,6 +1,7 @@
 namespace Fulfillment.Application.Common.Extensions;
 
 using System;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -31,15 +32,30 @@ public static class DbContextExtensions
     }
 
     /// <summary>
-    /// Resolves the <see cref="DbSet{T}"/> from <see cref="IFulfillmentDbContext"/>.
+    /// Ensures no entity matches <paramref name="predicate"/>; otherwise returns a failure <see cref="Result"/>.
     /// </summary>
-    public static DbSet<T> Set<T>(this IFulfillmentDbContext db) where T : class
+    public static async Task<Result> EnsureNotExistsAsync<T>(
+        this IFulfillmentDbContext db,
+        Expression<Func<T, bool>> predicate,
+        Error error,
+        CancellationToken cancellationToken = default)
+        where T : class
     {
-        if (db is DbContext efContext)
-        {
-            return efContext.Set<T>();
-        }
+        var exists = await db.Set<T>().AsNoTracking().AnyAsync(predicate, cancellationToken);
+        return exists ? Result.Failure(error) : Result.Success();
+    }
 
-        throw new NotSupportedException($"The context '{db.GetType().Name}' does not expose a generic DbSet<{typeof(T).Name}>.");
+    /// <summary>
+    /// Ensures at least one entity matches <paramref name="predicate"/>; otherwise returns a failure <see cref="Result"/>.
+    /// </summary>
+    public static async Task<Result> EnsureExistsAsync<T>(
+        this IFulfillmentDbContext db,
+        Expression<Func<T, bool>> predicate,
+        Error error,
+        CancellationToken cancellationToken = default)
+        where T : class
+    {
+        var exists = await db.Set<T>().AsNoTracking().AnyAsync(predicate, cancellationToken);
+        return exists ? Result.Success() : Result.Failure(error);
     }
 }
