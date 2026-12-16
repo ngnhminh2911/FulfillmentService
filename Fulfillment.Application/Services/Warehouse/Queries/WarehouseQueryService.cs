@@ -23,16 +23,19 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
 
     public async Task<Result<WarehouseDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(id, "WAREHOUSE_NOT_FOUND", cancellationToken: cancellationToken);
+        var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(id, "WAREHOUSE_NOT_FOUND", asNoTracking: true, cancellationToken: cancellationToken);
         return warehouseResult.Map(WarehouseMapper.ToDto);
     }
 
     public async Task<Result<WarehouseDto>> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default)
     {
-        var warehouse = await FindActiveBySellerAsync(sellerId, cancellationToken);
-        return warehouse == null
-            ? Error.NotFound("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{sellerId}'.")
-            : WarehouseMapper.ToDto(warehouse);
+        var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(
+            w => w.SellerId == sellerId && w.IsActive,
+            Error.NotFound("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{sellerId}'."),
+            asNoTracking: true,
+            cancellationToken);
+
+        return warehouseResult.Map(WarehouseMapper.ToDto);
     }
 
     public async Task<WarehouseDto?> GetForSellerAsync(

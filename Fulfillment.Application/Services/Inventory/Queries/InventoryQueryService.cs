@@ -6,9 +6,11 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Common;
+using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Models;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
+using Fulfillment.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 public sealed class InventoryQueryService : IInventoryQueryService
@@ -22,13 +24,13 @@ public sealed class InventoryQueryService : IInventoryQueryService
 
     public async Task<Result<InventoryItemResponse>> GetBySkuIdAsync(Guid skuId, CancellationToken cancellationToken = default)
     {
-        var item = await _dbContext.InventoryItems
-            .AsNoTracking()
-            .FirstOrDefaultAsync(i => i.SkuId == skuId, cancellationToken);
+        var itemResult = await _dbContext.FindOrFailureAsync<InventoryItem>(
+            i => i.SkuId == skuId,
+            Error.NotFound("INVENTORY_NOT_FOUND", $"Inventory not found for SKU '{skuId}'."),
+            asNoTracking: true,
+            cancellationToken);
 
-        return item == null
-            ? Error.NotFound("INVENTORY_NOT_FOUND", $"Inventory not found for SKU '{skuId}'.")
-            : InventoryMapper.ToResponse(item);
+        return itemResult.Map(InventoryMapper.ToResponse);
     }
 
     public async Task<Result<IReadOnlyList<InventoryItemResponse>>> GetByListSkuAsync(IReadOnlyList<Guid> skuIds, CancellationToken cancellationToken = default)
