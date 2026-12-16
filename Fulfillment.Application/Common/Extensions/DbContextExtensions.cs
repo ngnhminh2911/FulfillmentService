@@ -24,23 +24,6 @@ public static class DbContextExtensions
         => db.FindOrFailureAsync<T>(x => x.Id == id, error, asNoTracking, cancellationToken);
 
     /// <summary>
-    /// Queries an entity by primary key on <see cref="IFulfillmentDbContext"/> and returns a 404 <see cref="Result{T}"/> failure if missing.
-    /// </summary>
-    public static Task<Result<T>> FindOrFailureAsync<T>(
-        this IFulfillmentDbContext db,
-        Guid id,
-        string errorCode,
-        string? notFoundMessage = null,
-        bool asNoTracking = false,
-        CancellationToken cancellationToken = default)
-        where T : BaseEntity<Guid>
-        => db.FindOrFailureAsync<T>(
-            id,
-            Error.NotFound(errorCode, notFoundMessage ?? $"{typeof(T).Name} with ID '{id}' was not found."),
-            asNoTracking,
-            cancellationToken);
-
-    /// <summary>
     /// Queries the first entity matching <paramref name="predicate"/> on <see cref="IFulfillmentDbContext"/> and returns <paramref name="error"/> if missing.
     /// </summary>
     public static async Task<Result<T>> FindOrFailureAsync<T>(

@@ -288,7 +288,10 @@ public class WarehouseService : IWarehouseService
         string forbiddenMessage,
         CancellationToken cancellationToken)
     {
-        var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(id, "WAREHOUSE_NOT_FOUND", cancellationToken: cancellationToken);
+        var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(
+            id,
+            Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{id}' was not found."),
+            cancellationToken: cancellationToken);
         if (warehouseResult.IsFailure)
             return warehouseResult.Error;
 

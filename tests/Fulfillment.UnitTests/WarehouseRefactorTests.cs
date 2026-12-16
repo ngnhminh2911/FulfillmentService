@@ -4,6 +4,7 @@ using System;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Fulfillment.Application.Common.Extensions;
+using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Services.Warehouse;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Persistence;
@@ -18,7 +19,7 @@ public sealed class WarehouseRefactorTests
     public async Task FindOrFailureAsync_Returns404Result_WhenMissing_AndSuccess_WhenFound()
     {
         using var db = NewDb();
-        var missing = await db.FindOrFailureAsync<Warehouse>(Guid.NewGuid(), "WAREHOUSE_NOT_FOUND");
+        var missing = await db.FindOrFailureAsync<Warehouse>(Guid.NewGuid(), Error.NotFound("WAREHOUSE_NOT_FOUND", "Warehouse was not found."));
         missing.IsFailure.Should().BeTrue();
         missing.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
         missing.Error.StatusCode.Should().Be(404);
@@ -27,7 +28,7 @@ public sealed class WarehouseRefactorTests
         db.Warehouses.Add(warehouse);
         await db.SaveChangesAsync();
 
-        var found = await db.FindOrFailureAsync<Warehouse>(warehouse.Id, "WAREHOUSE_NOT_FOUND");
+        var found = await db.FindOrFailureAsync<Warehouse>(warehouse.Id, Error.NotFound("WAREHOUSE_NOT_FOUND", "Warehouse was not found."));
         found.IsSuccess.Should().BeTrue();
         found.Value.Id.Should().Be(warehouse.Id);
     }
