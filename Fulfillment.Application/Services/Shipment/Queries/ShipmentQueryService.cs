@@ -91,7 +91,7 @@ public sealed class ShipmentQueryService : IShipmentQueryService
             return Error.NotFound("SHIPMENT_NOT_FOUND", $"Shipment '{identifier}' was not found.");
 
         var access = ShipmentMapper.ValidateAccess(shipment, currentUserId, isAdminOrStaff);
-        return access.IsFailure ? access.Error : ShipmentMapper.ToDto(shipment);
+        return access.Map(() => ShipmentMapper.ToDto(shipment));
     }
 
     public async Task<Result<PagedData<ShipmentDto>>> ListShipmentsAsync(

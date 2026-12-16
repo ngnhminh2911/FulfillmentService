@@ -42,6 +42,12 @@ public class Result
 
     public static Result<T> Success<T>(T value) => new(value, true, Error.None);
     public static Result<T> Failure<T>(Error error) => new(default, false, error);
+
+    /// <summary>
+    /// Produces a <see cref="Result{TOut}"/> using <paramref name="mapper"/> when successful, or propagates the existing <see cref="Error"/>.
+    /// </summary>
+    public Result<TOut> Map<TOut>(Func<TOut> mapper)
+        => IsSuccess ? Success(mapper()) : Failure<TOut>(Error);
 }
 
 public sealed class Result<T> : Result
@@ -57,6 +63,12 @@ public sealed class Result<T> : Result
     public T Value => IsSuccess
         ? _value!
         : throw new InvalidOperationException($"Cannot access Value on a failed Result ({Error.Code}: {Error.Message}).");
+
+    /// <summary>
+    /// Transforms the inner value to <typeparamref name="TOut"/> when successful, or propagates the existing <see cref="Error"/>.
+    /// </summary>
+    public Result<TOut> Map<TOut>(Func<T, TOut> mapper)
+        => IsSuccess ? Success(mapper(Value)) : Failure<TOut>(Error);
 
     public static implicit operator Result<T>(T value) => Success(value);
     public static implicit operator Result<T>(Error error) => Failure<T>(error);

@@ -24,7 +24,7 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
     public async Task<Result<WarehouseDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(id, "WAREHOUSE_NOT_FOUND", cancellationToken: cancellationToken);
-        return warehouseResult.IsSuccess ? WarehouseMapper.ToDto(warehouseResult.Value) : warehouseResult.Error;
+        return warehouseResult.Map(WarehouseMapper.ToDto);
     }
 
     public async Task<Result<WarehouseDto>> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default)
