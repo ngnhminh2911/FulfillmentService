@@ -167,7 +167,7 @@ public sealed class WarehouseAddressVerificationTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, ShipmentService Service, Gateway Gateway, Guid Seller)> ShipperAsync(int? provinceId, int? districtId, string? ward)
+    private static async Task<(AppDbContext Db, ShipmentService Service, ShippingQuoteService QuoteService, Gateway Gateway, Guid Seller)> ShipperAsync(int? provinceId, int? districtId, string? ward)
     {
         var db = NewDb();
         var seller = Guid.NewGuid();
@@ -175,7 +175,8 @@ public sealed class WarehouseAddressVerificationTests
         db.Warehouses.Add(new Warehouse { Id = Guid.NewGuid(), SellerId = seller, Code = "WH_T", Name = "W", ContactPhone = "0912345678", ProvinceId = provinceId, DistrictId = districtId, WardCode = ward, IsActive = true });
         await db.SaveChangesAsync();
         var gateway = new Gateway();
-        return (db, new ShipmentService(db, new Resolver(gateway)), gateway, seller);
+        var resolver = new Resolver(gateway);
+        return (db, new ShipmentService(db, resolver), new ShippingQuoteService(db, resolver), gateway, seller);
     }
 
     [Theory]
@@ -183,10 +184,10 @@ public sealed class WarehouseAddressVerificationTests
     [InlineData(202, 1442, null)]
     public async Task The_quote_from_a_warehouse_that_is_not_confirmed_is_refused_before_the_carrier_is_asked(int? province, int? district, string? ward)
     {
-        var (db, service, gateway, seller) = await ShipperAsync(province, district, ward);
+        var (db, _, quoteService, gateway, seller) = await ShipperAsync(province, district, ward);
         using var _ = db;
 
-        var result = await service.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500));
+        var result = await quoteService.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500));
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
@@ -196,10 +197,10 @@ public sealed class WarehouseAddressVerificationTests
     [Fact]
     public async Task A_quote_with_an_origin_district_given_by_the_caller_is_an_estimate_and_needs_no_confirmed_warehouse()
     {
-        var (db, service, gateway, seller) = await ShipperAsync(null, 1442, "20101");
+        var (db, _, quoteService, gateway, seller) = await ShipperAsync(null, 1442, "20101");
         using var _ = db;
 
-        var quoteResult = await service.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 1442, 1442, "20101", 500));
+        var quoteResult = await quoteService.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 1442, 1442, "20101", 500));
 
         quoteResult.IsSuccess.Should().BeTrue();
         quoteResult.Value.Fee.Should().BeGreaterThan(0);
@@ -209,7 +210,7 @@ public sealed class WarehouseAddressVerificationTests
     [Fact]
     public async Task Creating_a_shipment_from_a_warehouse_that_is_not_confirmed_is_refused_before_the_carrier_is_called()
     {
-        var (db, service, gateway, seller) = await ShipperAsync(null, 1442, "20101");
+        var (db, service, _, gateway, seller) = await ShipperAsync(null, 1442, "20101");
         using var _ = db;
 
         var result = await service.CreateShipmentAsync(new CreateShipmentRequest(

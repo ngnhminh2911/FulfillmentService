@@ -32,7 +32,7 @@ public class ConfirmReturnTests
         public ICarrierGateway Resolve(ShippingServiceType serviceType) => throw new NotImplementedException();
     }
 
-    private async Task<(AppDbContext Context, ShipmentService Service, Guid SellerId, Guid OrderId, Guid SkuId, Guid WarehouseId)> SetupShipmentAsync(
+    private async Task<(AppDbContext Context, ShipmentReturnService Service, Guid SellerId, Guid OrderId, Guid SkuId, Guid WarehouseId)> SetupShipmentAsync(
         ShipmentStatus status,
         bool withInventory = true)
     {
@@ -108,7 +108,7 @@ public class ConfirmReturnTests
         context.Shipments.Add(shipment);
         await context.SaveChangesAsync();
 
-        var service = new ShipmentService(context, new DummyCarrierResolver());
+        var service = new ShipmentReturnService(context);
         return (context, service, sellerId, orderId, skuId, warehouseId);
     }
 

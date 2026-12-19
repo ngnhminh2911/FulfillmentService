@@ -44,4 +44,23 @@ public static class ShipmentStatusTransitions
     /// </summary>
     public static bool IsRepeatedFailedAttempt(ShipmentStatus current, ShipmentStatus next) =>
         current == ShipmentStatus.DeliveryFailed && next == ShipmentStatus.DeliveryFailed;
+
+    private static readonly ShipmentStatus[] NotifyStatuses =
+    {
+        ShipmentStatus.HandedOver,
+        ShipmentStatus.InTransit,
+        ShipmentStatus.Delivered,
+        ShipmentStatus.DeliveryFailed,
+        ShipmentStatus.Returned,
+        ShipmentStatus.Cancelled
+    };
+
+    public static bool ShouldNotifyCommerce(ShipmentStatus status, bool emitReturningStatus) =>
+        System.Array.IndexOf(NotifyStatuses, status) >= 0 || (status == ShipmentStatus.Returning && emitReturningStatus);
+
+    public static string MapCommerceStatus(ShipmentStatus status) => status switch
+    {
+        ShipmentStatus.DeliveryFailed => "DeliveryAttemptFailed",
+        _ => status.ToString()
+    };
 }

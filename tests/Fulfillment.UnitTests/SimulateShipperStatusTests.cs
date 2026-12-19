@@ -147,13 +147,11 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_001";
         var shipment = await SeedShipmentAsync(db, tracking, ShipmentStatus.ReadyToPick);
 
-        var fakeCarrier = new FakeCarrierGateway();
-        var resolver = new FakeCarrierResolver(fakeCarrier);
         var commerce = new FakeCommerceWebhookClient();
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
         var notif = new FakeNotificationClient();
 
-        var service = new ShipmentService(db, resolver, outbox: outbox, notificationClient: notif);
+        var service = new ShipmentSimulationService(db, outbox: outbox, notificationClient: notif);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -195,12 +193,10 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_002";
         var shipment = await SeedShipmentAsync(db, tracking, ShipmentStatus.InTransit);
 
-        var fakeCarrier = new FakeCarrierGateway();
-        var resolver = new FakeCarrierResolver(fakeCarrier);
         var commerce = new FakeCommerceWebhookClient();
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
 
-        var service = new ShipmentService(db, resolver, outbox: outbox);
+        var service = new ShipmentSimulationService(db, outbox: outbox);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -231,12 +227,10 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_003";
         var shipment = await SeedShipmentAsync(db, tracking, ShipmentStatus.InTransit);
 
-        var fakeCarrier = new FakeCarrierGateway();
-        var resolver = new FakeCarrierResolver(fakeCarrier);
         var commerce = new FakeCommerceWebhookClient();
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
 
-        var service = new ShipmentService(db, resolver, outbox: outbox);
+        var service = new ShipmentSimulationService(db, outbox: outbox);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -266,7 +260,7 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_004";
         await SeedShipmentAsync(db, tracking, ShipmentStatus.Delivered);
 
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FakeCarrierGateway()));
+        var service = new ShipmentSimulationService(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -287,7 +281,7 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_005";
         await SeedShipmentAsync(db, tracking, ShipmentStatus.Delivered);
 
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FakeCarrierGateway()));
+        var service = new ShipmentSimulationService(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -309,7 +303,7 @@ public class SimulateShipperStatusTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FakeCarrierGateway()));
+        var service = new ShipmentSimulationService(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: "NON_EXISTENT_TRACKING",
@@ -330,7 +324,7 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_006";
         await SeedShipmentAsync(db, tracking, ShipmentStatus.ReadyToPick);
 
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FakeCarrierGateway()));
+        var service = new ShipmentSimulationService(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -351,7 +345,7 @@ public class SimulateShipperStatusTests
         shipment.SubOrderNo = "SUB-20261127-ABC123";
         await db.SaveChangesAsync();
 
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FakeCarrierGateway()), outbox: new DeliveryNotificationOutbox(db, new FakeCommerceWebhookClient(), new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>()));
+        var service = new ShipmentSimulationService(db, outbox: new DeliveryNotificationOutbox(db, new FakeCommerceWebhookClient(), new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>()));
         var queryService = new ShipmentQueryService(db);
 
         var foundBySubNo = await queryService.GetByTrackingNumberAsync("sub-20261127-abc123", isAdminOrStaff: true);
@@ -382,7 +376,7 @@ public class SimulateShipperStatusTests
 
         var commerce = new FakeCommerceWebhookClient();
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FakeCarrierGateway()), outbox: outbox);
+        var service = new ShipmentSimulationService(db, outbox: outbox);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -415,8 +409,7 @@ public class SimulateShipperStatusTests
         await SeedShipmentAsync(db, tracking, ShipmentStatus.ReadyToPick);
 
         var fakeCarrier = new FakeCarrierGateway();
-        var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new ShipmentSimulationService(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,

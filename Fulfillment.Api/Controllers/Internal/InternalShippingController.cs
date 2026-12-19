@@ -15,14 +15,14 @@ using Microsoft.AspNetCore.Mvc;
 [Route("api/v1/internal/shipping")]
 public sealed class InternalShippingController : ControllerBase
 {
-    private readonly IShipmentService _shipmentService;
+    private readonly IShippingQuoteService _quoteService;
     private readonly IShippingLocationService _locationService;
 
     public InternalShippingController(
-        IShipmentService shipmentService,
+        IShippingQuoteService quoteService,
         IShippingLocationService locationService)
     {
-        _shipmentService = shipmentService ?? throw new ArgumentNullException(nameof(shipmentService));
+        _quoteService = quoteService ?? throw new ArgumentNullException(nameof(quoteService));
         _locationService = locationService ?? throw new ArgumentNullException(nameof(locationService));
     }
 
@@ -35,7 +35,7 @@ public sealed class InternalShippingController : ControllerBase
         var effectiveRequest = !string.IsNullOrWhiteSpace(headerCarrierCode) && string.IsNullOrWhiteSpace(request.CarrierCode)
             ? request with { CarrierCode = headerCarrierCode }
             : request;
-        var result = await _shipmentService.CalculateShippingFeeAsync(effectiveRequest, cancellationToken);
+        var result = await _quoteService.CalculateShippingFeeAsync(effectiveRequest, cancellationToken);
         return result.ToActionResult(this);
     }
 

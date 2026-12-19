@@ -16,14 +16,14 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class ShippingController : ControllerBase
 {
     private readonly IShippingLocationService _locationService;
-    private readonly IShipmentService _shipmentService;
+    private readonly IShippingQuoteService _quoteService;
 
     public ShippingController(
         IShippingLocationService locationService,
-        IShipmentService shipmentService)
+        IShippingQuoteService quoteService)
     {
         _locationService = locationService ?? throw new ArgumentNullException(nameof(locationService));
-        _shipmentService = shipmentService ?? throw new ArgumentNullException(nameof(shipmentService));
+        _quoteService = quoteService ?? throw new ArgumentNullException(nameof(quoteService));
     }
 
     /// <summary>
@@ -111,7 +111,7 @@ public sealed class ShippingController : ControllerBase
         var effectiveRequest = !string.IsNullOrWhiteSpace(headerCarrierCode) && string.IsNullOrWhiteSpace(request.CarrierCode)
             ? request with { CarrierCode = headerCarrierCode }
             : request;
-        var result = await _shipmentService.CalculateShippingFeeAsync(effectiveRequest, cancellationToken);
+        var result = await _quoteService.CalculateShippingFeeAsync(effectiveRequest, cancellationToken);
         return result.ToActionResult(this);
     }
 }

@@ -107,7 +107,7 @@ public class ShipmentServiceTests
 
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new ShippingQuoteService(db, resolver);
 
         var request = new ShopShippingQuoteRequest(
             SellerId: sellerId,
@@ -151,7 +151,7 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WithoutCarrierToken_FailsByDefault()
     {
         using var db = CreateDbContext();
-        var service = new ShipmentService(db, new FakeCarrierResolver(new TokenlessCarrierGateway()));
+        var service = new ShippingQuoteService(db, new FakeCarrierResolver(new TokenlessCarrierGateway()));
 
         var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
 
@@ -198,7 +198,7 @@ public class ShipmentServiceTests
             "notfound" => new CarrierNotFoundException("GHN"),
             _ => new CarrierIntegrationException("carrier said no", "GHN", carrierCode)
         };
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FailingCarrierGateway(failure)));
+        var service = new ShippingQuoteService(db, new FakeCarrierResolver(new FailingCarrierGateway(failure)));
 
         var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
 
@@ -211,7 +211,7 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WhenTheCarrierTimesOut_IsNotLeftToTheGenericHandler()
     {
         using var db = CreateDbContext();
-        var service = new ShipmentService(db, new FakeCarrierResolver(new FailingCarrierGateway(new CarrierTimeoutException("slow", "GHN"))));
+        var service = new ShippingQuoteService(db, new FakeCarrierResolver(new FailingCarrierGateway(new CarrierTimeoutException("slow", "GHN"))));
 
         var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
 
@@ -227,7 +227,7 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WithoutCarrierToken_GivesMarkedEstimateOnlyWhenEnabled(int weight, int expectedFee)
     {
         using var db = CreateDbContext();
-        var service = new ShipmentService(
+        var service = new ShippingQuoteService(
             db, new FakeCarrierResolver(new TokenlessCarrierGateway()), estimateOptions: new ShippingEstimateOptions(Enabled: true));
 
         var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), weight));

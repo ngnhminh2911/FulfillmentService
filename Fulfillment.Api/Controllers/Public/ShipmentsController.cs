@@ -15,11 +15,19 @@ public class ShipmentsController : ControllerBase
 {
     private readonly IShipmentService _shipmentService;
     private readonly IShipmentQueryService _shipmentQueryService;
+    private readonly IShipmentReturnService _returnService;
+    private readonly IShipmentSimulationService _simulationService;
 
-    public ShipmentsController(IShipmentService shipmentService, IShipmentQueryService shipmentQueryService)
+    public ShipmentsController(
+        IShipmentService shipmentService,
+        IShipmentQueryService shipmentQueryService,
+        IShipmentReturnService returnService,
+        IShipmentSimulationService simulationService)
     {
         _shipmentService = shipmentService;
         _shipmentQueryService = shipmentQueryService;
+        _returnService = returnService;
+        _simulationService = simulationService;
     }
 
     /// <summary>
@@ -198,7 +206,7 @@ public class ShipmentsController : ControllerBase
         CancellationToken ct)
     {
         var userId = this.GetUserId() ?? Guid.Empty;
-        var result = await _shipmentService.ConfirmReturnAsync(orderId, userId, this.IsAdmin(), ct);
+        var result = await _returnService.ConfirmReturnAsync(orderId, userId, this.IsAdmin(), ct);
         return result.ToActionResult(this);
     }
 
@@ -213,7 +221,7 @@ public class ShipmentsController : ControllerBase
         [FromBody] SimulateShipperStatusRequest request,
         CancellationToken ct)
     {
-        var result = await _shipmentService.SimulateShipperStatusAsync(request, trackingNumber, ct);
+        var result = await _simulationService.SimulateShipperStatusAsync(request, trackingNumber, ct);
         return result.ToActionResult(this);
     }
 }

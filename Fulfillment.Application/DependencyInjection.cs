@@ -12,6 +12,9 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssemblyContaining<WarehouseService>();
         services.AddScoped<IShipmentService, ShipmentService>();
+        services.AddScoped<IShippingQuoteService, ShippingQuoteService>();
+        services.AddScoped<IShipmentReturnService, ShipmentReturnService>();
+        services.AddScoped<IShipmentSimulationService, ShipmentSimulationService>();
         services.AddScoped<IShipmentQueryService, ShipmentQueryService>();
         services.AddScoped<Fulfillment.Application.Services.Audit.IAuditSyncSourceService, Fulfillment.Application.Services.Audit.AuditSyncSourceService>();
         services.AddScoped<DeliveryNotificationOutbox>();

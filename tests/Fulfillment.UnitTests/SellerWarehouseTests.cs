@@ -59,14 +59,15 @@ public sealed class SellerWarehouseTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, ShipmentService Service, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
+    private static async Task<(AppDbContext Db, ShipmentService Service, ShippingQuoteService QuoteService, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
     {
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.Carriers.Add(new Carrier { Id = Guid.NewGuid(), Code = "GHN", Name = "GHN", Priority = 1, IsActive = true });
         db.Warehouses.AddRange(warehouses);
         await db.SaveChangesAsync();
         var gateway = new RecordingGateway();
-        return (db, new ShipmentService(db, new Resolver(gateway)), gateway);
+        var resolver = new Resolver(gateway);
+        return (db, new ShipmentService(db, resolver), new ShippingQuoteService(db, resolver), gateway);
     }
 
     private static Warehouse Warehouse(Guid? sellerId, string name, int district = 1442, bool active = true) => new()
@@ -87,7 +88,7 @@ public sealed class SellerWarehouseTests
     {
         var withWarehouse = Guid.NewGuid();
         var without = Guid.NewGuid();
-        var (db, _, _) = await SetUpAsync(Warehouse(withWarehouse, "My shop"));
+        var (db, _, _, _) = await SetUpAsync(Warehouse(withWarehouse, "My shop"));
         using var _ = db;
         var warehouses = new Fulfillment.Application.Services.Warehouse.WarehouseQueryService(db);
 
@@ -102,7 +103,7 @@ public sealed class SellerWarehouseTests
     {
         var seller = Guid.NewGuid();
         var other = Guid.NewGuid();
-        var (db, service, gateway) = await SetUpAsync(Warehouse(other, "Other shop"), Warehouse(seller, "My shop"));
+        var (db, service, _, gateway) = await SetUpAsync(Warehouse(other, "Other shop"), Warehouse(seller, "My shop"));
         using var _ = db;
 
         await service.CreateShipmentAsync(Create(seller));
@@ -115,7 +116,7 @@ public sealed class SellerWarehouseTests
     [Fact]
     public async Task CreateShipment_ForASellerWithoutAWarehouse_IsRefused_EvenWhenAnotherSellerHasOne()
     {
-        var (db, service, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
+        var (db, service, _, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
         var result = await service.CreateShipmentAsync(Create(Guid.NewGuid()));
@@ -130,7 +131,7 @@ public sealed class SellerWarehouseTests
     public async Task CreateShipment_ForASellerWhoseOnlyWarehouseIsInactive_IsRefused()
     {
         var seller = Guid.NewGuid();
-        var (db, service, gateway) = await SetUpAsync(Warehouse(seller, "Closed shop", active: false), Warehouse(Guid.NewGuid(), "Other shop"));
+        var (db, service, _, gateway) = await SetUpAsync(Warehouse(seller, "Closed shop", active: false), Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
         var result = await service.CreateShipmentAsync(Create(seller));
@@ -143,7 +144,7 @@ public sealed class SellerWarehouseTests
     [Fact]
     public async Task CreateShipment_ForAWarehouseWithNoOwner_IsNotUsedByAnotherSeller()
     {
-        var (db, service, gateway) = await SetUpAsync(Warehouse(null, "Shared leftover"));
+        var (db, service, _, gateway) = await SetUpAsync(Warehouse(null, "Shared leftover"));
         using var _ = db;
 
         var result = await service.CreateShipmentAsync(Create(Guid.NewGuid()));
@@ -156,10 +157,10 @@ public sealed class SellerWarehouseTests
     [Fact]
     public async Task ShippingFee_ForASellerWithoutAWarehouse_IsRefused_AndTheCarrierIsNotAsked()
     {
-        var (db, service, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
+        var (db, _, quoteService, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
-        var result = await service.CalculateShippingFeeAsync(Quote(Guid.NewGuid()));
+        var result = await quoteService.CalculateShippingFeeAsync(Quote(Guid.NewGuid()));
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
@@ -170,10 +171,10 @@ public sealed class SellerWarehouseTests
     public async Task ShippingFee_UsesTheSellersWarehouse()
     {
         var seller = Guid.NewGuid();
-        var (db, service, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop", district: 999), Warehouse(seller, "My shop", district: 1442));
+        var (db, _, quoteService, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop", district: 999), Warehouse(seller, "My shop", district: 1442));
         using var _ = db;
 
-        var quoteResult = await service.CalculateShippingFeeAsync(Quote(seller));
+        var quoteResult = await quoteService.CalculateShippingFeeAsync(Quote(seller));
 
         quoteResult.IsSuccess.Should().BeTrue();
         quoteResult.Value.Fee.Should().BeGreaterThan(0);
@@ -183,10 +184,10 @@ public sealed class SellerWarehouseTests
     [Fact]
     public async Task ShippingFee_WhenTheCallerNamesTheOriginDistrict_DoesNotNeedAWarehouse()
     {
-        var (db, service, gateway) = await SetUpAsync();
+        var (db, _, quoteService, gateway) = await SetUpAsync();
         using var _ = db;
 
-        var quoteResult = await service.CalculateShippingFeeAsync(Quote(Guid.NewGuid(), fromDistrict: 1442));
+        var quoteResult = await quoteService.CalculateShippingFeeAsync(Quote(Guid.NewGuid(), fromDistrict: 1442));
 
         quoteResult.IsSuccess.Should().BeTrue();
         quoteResult.Value.Fee.Should().BeGreaterThan(0);
