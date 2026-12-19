@@ -92,11 +92,11 @@ public sealed class SellerWarehouseTests
         using var _ = db;
         var warehouses = new Fulfillment.Application.Services.Warehouse.WarehouseQueryService(db);
 
-        var found = await warehouses.GetForSellerAsync(withWarehouse);
+        var found = await warehouses.GetBySellerIdAsync(withWarehouse);
         found.IsSuccess.Should().BeTrue();
         found.Value.Name.Should().Be("My shop");
 
-        var missing = await warehouses.GetForSellerAsync(without);
+        var missing = await warehouses.GetBySellerIdAsync(without);
         missing.IsFailure.Should().BeTrue();
         missing.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
 

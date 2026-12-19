@@ -72,7 +72,7 @@ public class WarehousesController : ControllerBase
 
         var result = _provisionOnRead
             ? await _warehouseService.GetOrProvisionForSellerAsync(userId, shopName, address, ct)
-            : await _warehouseQueryService.GetForSellerAsync(userId, ct);
+            : await _warehouseQueryService.GetBySellerIdAsync(userId, ct);
 
         return result.ToActionResult(this);
     }

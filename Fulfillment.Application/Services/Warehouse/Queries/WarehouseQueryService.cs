@@ -42,11 +42,6 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
         return warehouseResult.Map(WarehouseMapper.ToDto);
     }
 
-    public Task<Result<WarehouseDto>> GetForSellerAsync(
-        Guid userId,
-        CancellationToken cancellationToken = default)
-        => GetBySellerIdAsync(userId, cancellationToken);
-
     public async Task<PagedData<WarehouseDto>> ListActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var (safePage, safePageSize) = PaginationConstants.Normalize(page, pageSize);
