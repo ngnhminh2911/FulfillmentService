@@ -64,10 +64,9 @@ public class WarehouseService : IWarehouseService
 
     public async Task<Result<InternalWarehouseResponse>> CreateInternalAsync(InternalCreateWarehouseRequest request, CancellationToken cancellationToken = default)
     {
+        var effectiveSellerId = request.UserId != Guid.Empty ? request.UserId : request.SellerId;
         var existingWarehouse = await _dbContext.Warehouses
-            .FirstOrDefaultAsync(
-                w => w.IsActive && (w.SellerId == request.SellerId || (request.UserId != Guid.Empty && w.SellerId == request.UserId)),
-                cancellationToken);
+            .FirstOrDefaultAsync(w => w.IsActive && w.SellerId == effectiveSellerId, cancellationToken);
 
         if (existingWarehouse != null)
         {
@@ -94,12 +93,11 @@ public class WarehouseService : IWarehouseService
 
             return new InternalWarehouseResponse(
                 existingWarehouse.Id,
-                request.SellerId,
+                effectiveSellerId,
                 existingWarehouse.IsDisabled ? "INACTIVE" : "ACTIVE",
                 existingWarehouse.CreatedAt);
         }
 
-        var effectiveSellerId = request.UserId != Guid.Empty ? request.UserId : request.SellerId;
         var generatedCode = await GenerateUniqueCodeAsync(effectiveSellerId, cancellationToken);
 
         var warehouseResult = await BuildVerifiedWarehouseAsync(
@@ -154,32 +152,14 @@ public class WarehouseService : IWarehouseService
         return WarehouseMapper.ToDto(warehouseResult.Value);
     }
 
-    public async Task<WarehouseDto?> GetOrProvisionForSellerAsync(
+    public async Task<Result<WarehouseDto>> GetOrProvisionForSellerAsync(
         Guid userId,
-        Guid? sellerProfileId = null,
         string? shopName = null,
         string? address = null,
         CancellationToken cancellationToken = default)
     {
         var warehouse = await _dbContext.Warehouses
             .FirstOrDefaultAsync(w => w.SellerId == userId && w.IsActive, cancellationToken);
-
-        if (warehouse == null && sellerProfileId.HasValue && sellerProfileId.Value != Guid.Empty)
-        {
-            var profileWarehouse = await _dbContext.Warehouses
-                .FirstOrDefaultAsync(w => w.SellerId == sellerProfileId.Value && w.IsActive, cancellationToken);
-
-            if (profileWarehouse != null)
-            {
-                profileWarehouse.SellerId = userId;
-                if (!string.IsNullOrWhiteSpace(shopName) && profileWarehouse.Name != shopName.Trim())
-                    profileWarehouse.Name = shopName.Trim();
-                if (!string.IsNullOrWhiteSpace(address) && profileWarehouse.Address != address.Trim())
-                    profileWarehouse.Address = address.Trim();
-                await _dbContext.SaveChangesAsync(cancellationToken);
-                return WarehouseMapper.ToDto(profileWarehouse);
-            }
-        }
 
         if (warehouse == null)
         {

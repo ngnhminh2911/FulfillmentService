@@ -12,11 +12,8 @@ public interface IWarehouseQueryService
 
     Task<Result<WarehouseDto>> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default);
 
-    Task<WarehouseDto?> GetForSellerAsync(
+    Task<Result<WarehouseDto>> GetForSellerAsync(
         Guid userId,
-        Guid? sellerProfileId = null,
-        string? shopName = null,
-        string? address = null,
         CancellationToken cancellationToken = default);
 
     Task<PagedData<WarehouseDto>> ListActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default);

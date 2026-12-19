@@ -92,8 +92,13 @@ public sealed class SellerWarehouseTests
         using var _ = db;
         var warehouses = new Fulfillment.Application.Services.Warehouse.WarehouseQueryService(db);
 
-        (await warehouses.GetForSellerAsync(withWarehouse))!.Name.Should().Be("My shop");
-        (await warehouses.GetForSellerAsync(without, shopName: "New shop")).Should().BeNull();
+        var found = await warehouses.GetForSellerAsync(withWarehouse);
+        found.IsSuccess.Should().BeTrue();
+        found.Value.Name.Should().Be("My shop");
+
+        var missing = await warehouses.GetForSellerAsync(without);
+        missing.IsFailure.Should().BeTrue();
+        missing.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
 
         (await db.Warehouses.CountAsync()).Should().Be(1);   // asking did not create a placeholder
     }

@@ -16,9 +16,8 @@ public interface IWarehouseService
 
     Task<Result<WarehouseDto>> SetActiveStatusAsync(Guid id, bool isActive, Guid currentUserId = default, bool isAdmin = false, CancellationToken cancellationToken = default);
 
-    Task<WarehouseDto?> GetOrProvisionForSellerAsync(
+    Task<Result<WarehouseDto>> GetOrProvisionForSellerAsync(
         Guid userId,
-        Guid? sellerProfileId = null,
         string? shopName = null,
         string? address = null,
         CancellationToken cancellationToken = default);

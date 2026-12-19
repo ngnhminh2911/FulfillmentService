@@ -61,7 +61,6 @@ public class WarehousesController : ControllerBase
     [HttpGet("me")]
     [RequireRole("seller")]
     public async Task<IActionResult> GetMyWarehouse(
-        [FromQuery] Guid? sellerId = null,
         [FromQuery] string? shopName = null,
         [FromQuery] string? address = null,
         CancellationToken ct = default)
@@ -71,15 +70,11 @@ public class WarehousesController : ControllerBase
             return errorResult;
         }
 
-        var warehouse = _provisionOnRead
-            ? await _warehouseService.GetOrProvisionForSellerAsync(userId, sellerId, shopName, address, ct)
-            : await _warehouseQueryService.GetForSellerAsync(userId, sellerId, shopName, address, ct);
-        if (warehouse == null)
-        {
-            return this.NotFoundError("WAREHOUSE_NOT_FOUND", "No active warehouse registered for your seller account.");
-        }
+        var result = _provisionOnRead
+            ? await _warehouseService.GetOrProvisionForSellerAsync(userId, shopName, address, ct)
+            : await _warehouseQueryService.GetForSellerAsync(userId, ct);
 
-        return Ok(warehouse);
+        return result.ToActionResult(this);
     }
 
     [HttpPost("initialize")]
