@@ -51,6 +51,9 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
             .Where(w => w.IsActive);
 
         var totalCount = await query.CountAsync(cancellationToken);
+        var metadata = PaginationMetadata.Create(safePage, safePageSize, totalCount);
+        if (totalCount == 0 || (long)(safePage - 1) * safePageSize >= totalCount)
+            return new PagedData<WarehouseDto>(Array.Empty<WarehouseDto>(), metadata);
 
         var items = await query
             .OrderBy(w => w.Name)
@@ -59,7 +62,7 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
             .Select(WarehouseMapper.DtoProjection)
             .ToListAsync(cancellationToken);
 
-        return new PagedData<WarehouseDto>(items, PaginationMetadata.Create(safePage, safePageSize, totalCount));
+        return new PagedData<WarehouseDto>(items, metadata);
     }
 
     public async Task<PagedData<WarehouseDto>> SearchWarehousesAsync(
@@ -102,6 +105,9 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
+        var metadata = PaginationMetadata.Create(safePage, safePageSize, totalCount);
+        if (totalCount == 0 || (long)(safePage - 1) * safePageSize >= totalCount)
+            return new PagedData<WarehouseDto>(Array.Empty<WarehouseDto>(), metadata);
 
         var items = await query
             .OrderByDescending(w => w.CreatedAt)
@@ -110,6 +116,6 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
             .Select(WarehouseMapper.DtoProjection)
             .ToListAsync(cancellationToken);
 
-        return new PagedData<WarehouseDto>(items, PaginationMetadata.Create(safePage, safePageSize, totalCount));
+        return new PagedData<WarehouseDto>(items, metadata);
     }
 }
