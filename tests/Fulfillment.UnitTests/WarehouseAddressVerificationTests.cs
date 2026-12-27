@@ -17,14 +17,14 @@ using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 /// <summary>
-/// A warehouse address is saved only as a whole province, district and ward chain that the GHN lists confirmed; a warehouse without any address
-/// is a placeholder that cannot quote or ship. With no trusted GHN source nothing is saved.
+/// A warehouse address is always required as a whole province, district and ward chain confirmed by GHN.
+/// With no trusted GHN source nothing is saved.
 /// </summary>
 public sealed class WarehouseAddressVerificationTests
 {
     private static AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
-    private static InternalCreateWarehouseRequest Internal(Guid seller, int? province = 202, int? district = 1442, string? ward = "20101") =>
+    private static InternalCreateWarehouseRequest Internal(Guid seller, int province = 202, int district = 1442, string ward = "20101") =>
         new(seller, seller, "Shop", "Owner", "0912345678", "1 Le Loi", province, district, ward);
 
     [Fact]
@@ -45,25 +45,12 @@ public sealed class WarehouseAddressVerificationTests
         locations.Asked.Should().ContainSingle().Which.Should().Be((202, 1442, "20101"));
     }
 
-    [Fact]
-    public async Task A_placeholder_without_any_address_is_saved_without_asking_GHN()
-    {
-        using var db = NewDb();
-        var locations = new AcceptingLocations();
-        var service = new WarehouseService(db, locations);
-
-        await service.CreateInternalAsync(Internal(Guid.NewGuid(), province: null, district: null, ward: null));
-
-        (await db.Warehouses.SingleAsync()).ProvinceId.Should().BeNull();
-        locations.Checks.Should().Be(0);
-    }
-
     [Theory]
-    [InlineData(null, 1442, "20101")]
-    [InlineData(202, null, "20101")]
-    [InlineData(202, 1442, null)]
+    [InlineData(0, 0, "")]
+    [InlineData(0, 1442, "20101")]
+    [InlineData(202, 0, "20101")]
     [InlineData(202, 1442, "  ")]
-    public async Task A_part_of_the_chain_is_refused_and_nothing_is_saved(int? province, int? district, string? ward)
+    public async Task An_empty_or_incomplete_chain_is_refused_and_nothing_is_saved(int province, int district, string ward)
     {
         using var db = NewDb();
         var service = new WarehouseService(db, new AcceptingLocations());
@@ -133,23 +120,6 @@ public sealed class WarehouseAddressVerificationTests
         (await db.Warehouses.SingleAsync()).WardCode.Should().Be("20102");
     }
 
-    [Fact]
-    public async Task A_legacy_warehouse_without_a_province_id_cannot_change_only_its_ward()
-    {
-        using var db = NewDb();
-        var seller = Guid.NewGuid();
-        db.Warehouses.Add(new Warehouse { Id = Guid.NewGuid(), SellerId = seller, Code = "WH_LEGACY", Name = "Old", DistrictId = 1442, WardCode = "20101", IsActive = true });
-        await db.SaveChangesAsync();
-        var id = (await db.Warehouses.SingleAsync()).Id;
-        var service = new WarehouseService(db, new AcceptingLocations());
-
-        var result = await service.UpdateAsync(id, new UpdateWarehouseRequest("Old", WardCode: "20102"), seller);
-
-        result.IsFailure.Should().BeTrue();
-        result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
-    }
-
-    // ---- a warehouse that is not confirmed cannot quote or ship
     private sealed class Gateway : ICarrierGateway
     {
         public string Code => "GHN";
@@ -167,7 +137,7 @@ public sealed class WarehouseAddressVerificationTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, ShipmentService Service, ShippingQuoteService QuoteService, Gateway Gateway, Guid Seller)> ShipperAsync(int? provinceId, int? districtId, string? ward)
+    private static async Task<(AppDbContext Db, ShipmentService Service, ShippingQuoteService QuoteService, Gateway Gateway, Guid Seller)> ShipperAsync(int provinceId, int districtId, string ward)
     {
         var db = NewDb();
         var seller = Guid.NewGuid();
@@ -179,67 +149,17 @@ public sealed class WarehouseAddressVerificationTests
         return (db, new ShipmentService(db, resolver), new ShippingQuoteService(db, resolver), gateway, seller);
     }
 
-    [Theory]
-    [InlineData(null, 1442, "20101")]
-    [InlineData(202, 1442, null)]
-    public async Task The_quote_from_a_warehouse_that_is_not_confirmed_is_refused_before_the_carrier_is_asked(int? province, int? district, string? ward)
-    {
-        var (db, _, quoteService, gateway, seller) = await ShipperAsync(province, district, ward);
-        using var _ = db;
-
-        var result = await quoteService.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500));
-
-        result.IsFailure.Should().BeTrue();
-        result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
-        gateway.Calls.Should().Be(0);
-    }
-
     [Fact]
-    public async Task A_quote_with_an_origin_district_given_by_the_caller_is_an_estimate_and_needs_no_confirmed_warehouse()
+    public async Task A_quote_from_a_complete_warehouse_calls_the_carrier()
     {
-        var (db, _, quoteService, gateway, seller) = await ShipperAsync(null, 1442, "20101");
+        var (db, _, quoteService, gateway, seller) = await ShipperAsync(202, 1442, "20101");
         using var _ = db;
 
-        var quoteResult = await quoteService.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 1442, 1442, "20101", 500));
+        var quoteResult = await quoteService.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500));
 
         quoteResult.IsSuccess.Should().BeTrue();
         quoteResult.Value.Fee.Should().BeGreaterThan(0);
         gateway.Calls.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Creating_a_shipment_from_a_warehouse_that_is_not_confirmed_is_refused_before_the_carrier_is_called()
-    {
-        var (db, service, _, gateway, seller) = await ShipperAsync(null, 1442, "20101");
-        using var _ = db;
-
-        var result = await service.CreateShipmentAsync(new CreateShipmentRequest(
-            OrderId: Guid.NewGuid(), SubOrderId: Guid.NewGuid(), SellerId: seller, RecipientName: "A", RecipientPhone: "0912345678",
-            ShippingAddress: "12 Nguyen Hue", ToDistrictId: 1442, ToWardCode: "20101"));
-
-        result.IsFailure.Should().BeTrue();
-        result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
-        gateway.Calls.Should().Be(0);
-    }
-
-    // ---- fixes after the review
-    [Fact]
-    public async Task A_placeholder_made_earlier_is_completed_by_the_first_confirmed_address_that_arrives()
-    {
-        using var db = NewDb();
-        var seller = Guid.NewGuid();
-        db.Warehouses.Add(new Warehouse { Id = Guid.NewGuid(), SellerId = seller, Code = "WH_PH", Name = "Placeholder", IsActive = true });
-        await db.SaveChangesAsync();
-        var locations = new AcceptingLocations();
-        var service = new WarehouseService(db, locations);
-
-        await service.CreateInternalAsync(Internal(seller));
-
-        var saved = await db.Warehouses.SingleAsync();
-        saved.ProvinceId.Should().Be(202);
-        saved.DistrictId.Should().Be(1442);
-        saved.WardCode.Should().Be("20101");
-        locations.Asked.Should().ContainSingle();
     }
 
     [Fact]
@@ -258,7 +178,7 @@ public sealed class WarehouseAddressVerificationTests
     }
 
     [Fact]
-    public async Task The_profile_sync_with_an_unchanged_chain_is_not_held_up_and_a_legacy_warehouse_is_completed_by_it()
+    public async Task The_profile_sync_with_an_unchanged_chain_is_not_held_up()
     {
         using var db = NewDb();
         var seller = Guid.NewGuid();
@@ -272,15 +192,6 @@ public sealed class WarehouseAddressVerificationTests
         await service.UpdateBySellerIdAsync(seller, same);
         (await db.Warehouses.SingleAsync()).ContactPhone.Should().Be("0911111111");
         locations.Checks.Should().Be(0);
-
-        // a legacy warehouse (no province id) receives the whole chain: it differs from what is saved, so it is checked and completed
-        var warehouse = await db.Warehouses.SingleAsync();
-        warehouse.ProvinceId = null;
-        await db.SaveChangesAsync();
-        locations.SourceDown = false;
-        await service.UpdateBySellerIdAsync(seller, same);
-        (await db.Warehouses.SingleAsync()).ProvinceId.Should().Be(202);
-        locations.Checks.Should().Be(1);
     }
 
     [Fact]

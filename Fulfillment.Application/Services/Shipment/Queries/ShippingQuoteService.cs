@@ -26,9 +26,6 @@ public sealed class ShippingQuoteService : IShippingQuoteService
         _estimateOptions = estimateOptions ?? new ShippingEstimateOptions();
     }
 
-    private static bool IsAddressIncomplete(Domain.Entities.Warehouse warehouse) =>
-        !warehouse.ProvinceId.HasValue || !warehouse.DistrictId.HasValue || string.IsNullOrWhiteSpace(warehouse.WardCode);
-
     public async Task<Result<ShippingQuoteResponse>> CalculateShippingFeeAsync(ShopShippingQuoteRequest request, CancellationToken cancellationToken = default)
     {
         var carrier = _carrierResolver.Get(request.CarrierCode);
@@ -61,11 +58,6 @@ public sealed class ShippingQuoteService : IShippingQuoteService
         if (!fromDistrictId.HasValue || fromDistrictId.Value <= 0)
         {
             return Error.Validation("INVALID_FROM_DISTRICT", "FromDistrictId is required for calculating shipping fee.");
-        }
-
-        if (warehouse is not null && request.FromDistrictId <= 0 && IsAddressIncomplete(warehouse))
-        {
-            return Error.Validation("WAREHOUSE_ADDRESS_INCOMPLETE", "The warehouse address is not complete or has not been confirmed yet.");
         }
 
         var fromAddress = new ShippingAddress(

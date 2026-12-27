@@ -45,9 +45,6 @@ public sealed class ShipmentService : IShipmentService
         _logger = logger;
     }
 
-    private static bool IsAddressIncomplete(Domain.Entities.Warehouse warehouse) =>
-        !warehouse.ProvinceId.HasValue || !warehouse.DistrictId.HasValue || string.IsNullOrWhiteSpace(warehouse.WardCode);
-
     public async Task<Result<CreateShipmentResponse>> CreateShipmentAsync(CreateShipmentRequest request, CancellationToken cancellationToken = default)
     {
 
@@ -88,11 +85,6 @@ public sealed class ShipmentService : IShipmentService
         if (warehouse is null && carrier.Code != "SIMULATOR")
         {
             return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Active warehouse of seller '{request.SellerId}' was not found.");
-        }
-
-        if (carrier.Code != "SIMULATOR" && warehouse is not null && IsAddressIncomplete(warehouse))
-        {
-            return Error.Validation("WAREHOUSE_ADDRESS_INCOMPLETE", "The warehouse address is not complete or has not been confirmed yet, so no shipment can be created.");
         }
 
         var effectiveWarehouseId = warehouse?.Id;

@@ -12,12 +12,10 @@ using Fulfillment.Application.Services.Warehouse;
 public sealed class InternalWarehousesController : ControllerBase
 {
     private readonly IWarehouseService _warehouseService;
-    private readonly IWarehouseQueryService _warehouseQueryService;
 
-    public InternalWarehousesController(IWarehouseService warehouseService, IWarehouseQueryService warehouseQueryService)
+    public InternalWarehousesController(IWarehouseService warehouseService)
     {
         _warehouseService = warehouseService;
-        _warehouseQueryService = warehouseQueryService;
     }
 
     [HttpPost]
@@ -25,12 +23,6 @@ public sealed class InternalWarehousesController : ControllerBase
         [FromBody] InternalCreateWarehouseRequest request,
         CancellationToken cancellationToken)
         => (await _warehouseService.CreateInternalAsync(request, cancellationToken)).ToCreatedResult(this);
-
-    [HttpGet("seller/{sellerId:guid}")]
-    public async Task<IActionResult> GetBySellerId(
-        [FromRoute] Guid sellerId,
-        CancellationToken cancellationToken)
-        => (await _warehouseQueryService.GetBySellerIdAsync(sellerId, cancellationToken)).ToActionResult(this);
 
     [HttpPut("seller/{sellerId:guid}")]
     public async Task<IActionResult> UpdateBySellerId(

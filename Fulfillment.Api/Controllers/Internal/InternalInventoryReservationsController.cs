@@ -48,37 +48,4 @@ public sealed class InternalInventoryReservationsController : ControllerBase
         [FromBody] BatchReleaseReservationsRequest request,
         CancellationToken cancellationToken)
         => (await _inventoryAppService.BatchReleaseReservationsAsync(request, cancellationToken)).ToActionResult(this);
-
-    [HttpPost("auto-expire")]
-    public async Task<IActionResult> AutoExpireReservations(CancellationToken cancellationToken)
-    {
-        var result = await _inventoryAppService.AutoExpireReservationsAsync(cancellationToken);
-        return result.IsSuccess
-            ? Ok(new { expiredCount = result.Value })
-            : result.Error.ToProblemResult(HttpContext);
-    }
-
-    /// <summary>
-    /// [Auction] Internal endpoint for AuctionService to lock item for live auction.
-    /// </summary>
-    [HttpPost("/api/v1/internal/fulfillment/auction-reserve")]
-    public async Task<IActionResult> AuctionReserve(
-        [FromBody] CreateReservationRequest request,
-        CancellationToken cancellationToken)
-        => (await _inventoryAppService.CreateReservationAsync(request, cancellationToken)).ToActionResult(this);
-
-    /// <summary>
-    /// [Auction] Internal endpoint for AuctionService to release item when auction cancelled/expired.
-    /// </summary>
-    [HttpPost("/api/v1/internal/fulfillment/auction-release/{referenceId}")]
-    [HttpPost("/api/v1/internal/fulfillment/auction-release")]
-    public async Task<IActionResult> AuctionRelease(
-        [FromRoute] string? referenceId,
-        [FromQuery] string? refId,
-        [FromQuery] string? reason,
-        CancellationToken cancellationToken)
-    {
-        var targetRefId = !string.IsNullOrWhiteSpace(referenceId) ? referenceId : refId ?? string.Empty;
-        return (await _inventoryAppService.ReleaseReservationAsync(targetRefId, reason ?? "AUCTION_CANCELLED", cancellationToken)).ToActionResult(this);
-    }
 }

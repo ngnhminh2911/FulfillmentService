@@ -8,8 +8,6 @@ using Fulfillment.Application.Common.Results;
 
 public interface IWarehouseQueryService
 {
-    Task<Result<WarehouseDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
-
     Task<Result<WarehouseDto>> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default);
 
     Task<PagedData<WarehouseDto>> ListActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default);

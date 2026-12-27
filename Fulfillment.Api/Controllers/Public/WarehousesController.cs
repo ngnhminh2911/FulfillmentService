@@ -50,10 +50,6 @@ public class WarehousesController : ControllerBase
         return Ok(warehouses);
     }
 
-    [HttpGet("{id:guid}")]
-    public async Task<IActionResult> GetById([FromRoute] Guid id, CancellationToken ct)
-        => (await _warehouseQueryService.GetByIdAsync(id, ct)).ToActionResult(this);
-
     [HttpGet("seller/{sellerId:guid}")]
     public async Task<IActionResult> GetBySellerId([FromRoute] Guid sellerId, CancellationToken ct)
         => (await _warehouseQueryService.GetBySellerIdAsync(sellerId, ct)).ToActionResult(this);
@@ -84,44 +80,6 @@ public class WarehousesController : ControllerBase
         CancellationToken ct)
         => (await _warehouseService.CreateInternalAsync(request, ct)).ToCreatedResult(this);
 
-    [HttpPut("seller/{sellerId:guid}")]
-    [RequireRole("admin", "staff")]
-    public async Task<IActionResult> UpdateBySellerId(
-        [FromRoute] Guid sellerId,
-        [FromBody] InternalUpdateSellerWarehouseRequest request,
-        CancellationToken ct)
-        => (await _warehouseService.UpdateBySellerIdAsync(sellerId, request, ct)).ToActionResult(this);
-
-    [HttpDelete("seller/{sellerId:guid}")]
-    [RequireRole("admin", "staff")]
-    public async Task<IActionResult> DeleteBySellerId(
-        [FromRoute] Guid sellerId,
-        CancellationToken ct)
-    {
-        var deleted = await _warehouseService.DeleteBySellerIdAsync(sellerId, ct);
-        if (!deleted)
-        {
-            return NoContent();
-        }
-
-        return NoContent();
-    }
-
-    [HttpPost]
-    [RequireRole("seller", "admin")]
-    public async Task<IActionResult> Create(
-        [FromBody] CreateWarehouseRequest request,
-        CancellationToken ct)
-    {
-        if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
-            return errorResult;
-        }
-
-        var targetSellerId = ResolveTargetSellerId(userId, request.SellerId);
-        return (await _warehouseService.CreateAsync(request, targetSellerId, ct)).ToCreatedResult(this);
-    }
-
     [HttpPut("{id:guid}")]
     [RequireRole("seller", "admin")]
     public async Task<IActionResult> Update(
@@ -135,28 +93,5 @@ public class WarehousesController : ControllerBase
         }
 
         return (await _warehouseService.UpdateAsync(id, request, userId, this.IsAdmin(), ct)).ToActionResult(this);
-    }
-
-    [HttpPatch("{id:guid}/status")]
-    [RequireRole("seller", "admin")]
-    public async Task<IActionResult> SetActiveStatus(
-        [FromRoute] Guid id,
-        [FromQuery] bool isActive,
-        CancellationToken ct)
-    {
-        if (!this.TryGetUserId(out var userId, out var errorResult))
-        {
-            return errorResult;
-        }
-
-        return (await _warehouseService.SetActiveStatusAsync(id, isActive, userId, this.IsAdmin(), ct)).ToActionResult(this);
-    }
-
-    private Guid? ResolveTargetSellerId(Guid currentUserId, Guid? requestedSellerId)
-    {
-        if (this.IsAdmin() && requestedSellerId.HasValue && requestedSellerId.Value != Guid.Empty)
-            return requestedSellerId.Value;
-
-        return currentUserId != Guid.Empty ? currentUserId : null;
     }
 }

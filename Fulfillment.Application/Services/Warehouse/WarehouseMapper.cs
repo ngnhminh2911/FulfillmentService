@@ -50,6 +50,9 @@ internal static class WarehouseMapper
         string code,
         Guid? sellerId,
         WarehousePatch data,
+        int provinceId,
+        int districtId,
+        string wardCode,
         string? verifiedProvinceName)
     {
         var warehouse = new Warehouse
@@ -64,9 +67,9 @@ internal static class WarehouseMapper
         };
 
         warehouse.ApplyLocation(
-            data.ProvinceId,
-            data.DistrictId,
-            data.WardCode,
+            provinceId,
+            districtId,
+            wardCode,
             data.ProvinceName ?? verifiedProvinceName);
 
         return warehouse;
@@ -75,9 +78,9 @@ internal static class WarehouseMapper
     public static void ApplyToEntity(
         Warehouse warehouse,
         WarehousePatch patch,
-        int? targetProvince,
-        int? targetDistrict,
-        string? targetWard,
+        int targetProvince,
+        int targetDistrict,
+        string targetWard,
         bool updateLocation,
         string? verifiedProvinceName)
     {

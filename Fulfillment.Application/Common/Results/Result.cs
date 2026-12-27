@@ -70,6 +70,6 @@ public sealed class Result<T> : Result
     public Result<TOut> Map<TOut>(Func<T, TOut> mapper)
         => IsSuccess ? Success(mapper(Value)) : Failure<TOut>(Error);
 
-    public static implicit operator Result<T>(T value) => Success(value);
-    public static implicit operator Result<T>(Error error) => Failure<T>(error);
+        public static implicit operator Result<T>(T value) => Success(value);
+        public static implicit operator Result<T>(Error error) => Failure<T>(error);
 }

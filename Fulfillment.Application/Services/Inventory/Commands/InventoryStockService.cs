@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Entities;
@@ -40,8 +41,12 @@ public sealed class InventoryStockService : IInventoryStockService
         if (warehouse is null)
             return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{request.WarehouseId}' was not found.");
 
-        if (!isAdmin && currentUserId != Guid.Empty && warehouse.SellerId != currentUserId)
-            return Error.Forbidden("FORBIDDEN", "You do not have permission to manage inventory in this warehouse.");
+        var accessResult = warehouse.EnsureAccessibleBy(
+            currentUserId,
+            isAdmin,
+            "You do not have permission to manage inventory in this warehouse.");
+        if (accessResult.IsFailure)
+            return accessResult.Error;
 
         var existing = await _dbContext.InventoryItems
             .FirstOrDefaultAsync(i => i.SkuId == request.SkuId && i.WarehouseId == request.WarehouseId, cancellationToken);
@@ -180,8 +185,12 @@ public sealed class InventoryStockService : IInventoryStockService
         if (item is null)
             return Error.NotFound("INVENTORY_NOT_FOUND", $"InventoryItem for SKU with ID '{skuId}' was not found.");
 
-        if (!isAdmin && currentUserId != Guid.Empty && item.Warehouse?.SellerId != currentUserId)
-            return Error.Forbidden("FORBIDDEN", "You do not have permission to configure stock thresholds for this item.");
+        var accessResult = item.Warehouse.EnsureAccessibleBy(
+            currentUserId,
+            isAdmin,
+            "You do not have permission to configure stock thresholds for this item.");
+        if (accessResult.IsFailure)
+            return accessResult.Error;
 
         item.MinStockThreshold = request.MinStockThreshold;
         if (request.IsLowStockAlertEnabled.HasValue)
@@ -230,8 +239,12 @@ public sealed class InventoryStockService : IInventoryStockService
             if (warehouse is null)
                 return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{requestedWarehouseId.Value}' was not found.");
 
-            if (!isAdmin && currentUserId != Guid.Empty && warehouse.SellerId != currentUserId)
-                return Error.Forbidden("FORBIDDEN", "You do not have permission to manage inventory in this warehouse.");
+            var accessResult = warehouse.EnsureAccessibleBy(
+                currentUserId,
+                isAdmin,
+                "You do not have permission to manage inventory in this warehouse.");
+            if (accessResult.IsFailure)
+                return accessResult.Error;
 
             return Result.Success<Warehouse?>(warehouse);
         }

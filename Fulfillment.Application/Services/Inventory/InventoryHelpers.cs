@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Entities;
@@ -27,8 +28,12 @@ internal static class InventoryHelpers
             if (warehouse is null)
                 return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{requestedWarehouseId.Value}' was not found.");
 
-            if (!isAdmin && currentUserId != Guid.Empty && warehouse.SellerId != currentUserId)
-                return Error.Forbidden("FORBIDDEN", "You do not have permission to access inventory for this warehouse.");
+            var accessResult = warehouse.EnsureAccessibleBy(
+                currentUserId,
+                isAdmin,
+                "You do not have permission to access inventory for this warehouse.");
+            if (accessResult.IsFailure)
+                return accessResult.Error;
 
             return warehouse.Id;
         }

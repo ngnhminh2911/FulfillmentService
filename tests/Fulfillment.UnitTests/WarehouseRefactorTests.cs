@@ -34,20 +34,26 @@ public sealed class WarehouseRefactorTests
     }
 
     [Fact]
-    public void CreateWarehouseRequestValidator_ValidatesStaticRulesAndLocationChain()
+    public void CreateWarehouseRequestValidator_ValidatesStaticRulesAndRequiredLocation()
     {
         var validator = new CreateWarehouseRequestValidator();
 
-        var badDistrict = validator.Validate(new CreateWarehouseRequest("WH1", "Hub", DistrictId: 0));
+        var badDistrict = validator.Validate(new CreateWarehouseRequest("WH1", "Hub", ProvinceId: 202, DistrictId: 0, WardCode: "20101"));
         badDistrict.IsValid.Should().BeFalse();
         badDistrict.Errors.Should().Contain(e => e.ErrorCode == "VAL_INVALID_DISTRICT");
 
-        var incompleteLocation = validator.Validate(new CreateWarehouseRequest("WH1", "Hub", ProvinceId: 202, DistrictId: 1442));
-        incompleteLocation.IsValid.Should().BeFalse();
-        incompleteLocation.Errors.Should().Contain(e => e.ErrorCode == "WAREHOUSE_ADDRESS_INCOMPLETE");
+        var missingWard = validator.Validate(new CreateWarehouseRequest("WH1", "Hub", ProvinceId: 202, DistrictId: 1442));
+        missingWard.IsValid.Should().BeFalse();
+        missingWard.Errors.Should().Contain(e => e.ErrorCode == "VAL_INVALID_WARD");
 
-        var placeholder = validator.Validate(new CreateWarehouseRequest("WH1", "Hub"));
-        placeholder.IsValid.Should().BeTrue();
+        var missingAll = validator.Validate(new CreateWarehouseRequest("WH1", "Hub"));
+        missingAll.IsValid.Should().BeFalse();
+        missingAll.Errors.Should().Contain(e => e.ErrorCode == "VAL_INVALID_PROVINCE");
+        missingAll.Errors.Should().Contain(e => e.ErrorCode == "VAL_INVALID_DISTRICT");
+        missingAll.Errors.Should().Contain(e => e.ErrorCode == "VAL_INVALID_WARD");
+
+        var valid = validator.Validate(new CreateWarehouseRequest("WH1", "Hub", ProvinceId: 202, DistrictId: 1442, WardCode: "20101"));
+        valid.IsValid.Should().BeTrue();
     }
 
     [Fact]
@@ -66,10 +72,5 @@ public sealed class WarehouseRefactorTests
         updateRes.IsFailure.Should().BeTrue();
         updateRes.Error.StatusCode.Should().Be(403);
         updateRes.Error.Code.Should().Be("FORBIDDEN");
-
-        var statusRes = await service.SetActiveStatusAsync(warehouse.Id, false, stranger);
-        statusRes.IsFailure.Should().BeTrue();
-        statusRes.Error.StatusCode.Should().Be(403);
-        statusRes.Error.Code.Should().Be("FORBIDDEN");
     }
 }

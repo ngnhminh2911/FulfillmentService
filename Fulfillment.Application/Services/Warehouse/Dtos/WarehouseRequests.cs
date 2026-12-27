@@ -14,12 +14,12 @@ public sealed record CreateWarehouseRequest(
     string? Address = null,
     string? ContactPhone = null,
     string? ProvinceName = null,
-    int? DistrictId = null,
-    string? WardCode = null,
+    int DistrictId = 0,
+    string WardCode = "",
     int? GhnShopId = null,
     Guid? SellerId = null,
     string? Type = null,
-    int? ProvinceId = null);
+    int ProvinceId = 0);
 
 public sealed record UpdateWarehouseRequest(
     [Required(ErrorMessage = "Warehouse name is required.")]
@@ -56,16 +56,21 @@ public sealed record InternalCreateWarehouseRequest(
     string PickupAddress,
 
     [property: JsonPropertyName("province_id")]
-    int? ProvinceId,
+    int ProvinceId,
 
     [property: JsonPropertyName("district_id")]
-    int? DistrictId,
+    int DistrictId,
 
     [property: JsonPropertyName("ward_code")]
-    string? WardCode,
+    [Required(ErrorMessage = "Ward code is required.")]
+    string WardCode,
 
     [property: JsonPropertyName("province_name")]
-    string? ProvinceName = null);
+    string? ProvinceName = null)
+{
+    [JsonIgnore]
+    public Guid EffectiveSellerId => UserId != Guid.Empty ? UserId : SellerId;
+}
 
 public sealed record InternalUpdateSellerWarehouseRequest(
     [property: JsonPropertyName("shop_name")]

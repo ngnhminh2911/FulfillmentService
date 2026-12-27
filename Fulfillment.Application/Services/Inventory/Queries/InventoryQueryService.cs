@@ -186,8 +186,12 @@ public sealed class InventoryQueryService : IInventoryQueryService
         if (item == null)
             return Error.NotFound("INVENTORY_NOT_FOUND", $"InventoryItem for SKU with ID '{skuId}' was not found.");
 
-        if (!isAdmin && currentUserId != Guid.Empty && item.Warehouse?.SellerId != currentUserId)
-            return Error.Forbidden("FORBIDDEN", "You do not have permission to view ledgers for this SKU.");
+        var accessResult = item.Warehouse.EnsureAccessibleBy(
+            currentUserId,
+            isAdmin,
+            "You do not have permission to view ledgers for this SKU.");
+        if (accessResult.IsFailure)
+            return accessResult.Error;
 
         var ledgers = await _dbContext.InventoryLedgers
             .AsNoTracking()
@@ -232,29 +236,26 @@ public sealed class InventoryQueryService : IInventoryQueryService
             NetChange: (summaryData?.Inbound ?? 0) + (summaryData?.Outbound ?? 0),
             TotalTransactions: summaryData?.TotalCount ?? 0);
 
-        var page = request.Page < 1 ? 1 : request.Page;
-        var pageSize = request.PageSize < 1 ? 20 : (request.PageSize > 100 ? 100 : request.PageSize);
-        var totalCount = summary.TotalTransactions;
-
-        var items = await query
+        var pagedData = await query
             .OrderByDescending(l => l.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(l => new InventoryLedgerResponse(
-                l.Id,
-                l.InventoryItem!.SkuId,
-                l.MovementType,
-                l.Quantity,
-                l.ReservationId,
-                l.ReferenceType,
-                l.ReferenceId,
-                l.Note,
-                l.CreatedAt,
-                l.InventoryItem.WarehouseId,
-                l.InventoryItem.Warehouse != null ? l.InventoryItem.Warehouse.Name : warehouseName))
-            .ToListAsync(cancellationToken);
+            .ToPagedDataAsync(
+                request.Page,
+                request.PageSize,
+                l => new InventoryLedgerResponse(
+                    l.Id,
+                    l.InventoryItem!.SkuId,
+                    l.MovementType,
+                    l.Quantity,
+                    l.ReservationId,
+                    l.ReferenceType,
+                    l.ReferenceId,
+                    l.Note,
+                    l.CreatedAt,
+                    l.InventoryItem.WarehouseId,
+                    l.InventoryItem.Warehouse != null ? l.InventoryItem.Warehouse.Name : warehouseName),
+                totalCount: summary.TotalTransactions,
+                cancellationToken: cancellationToken);
 
-        var pagedData = new PagedData<InventoryLedgerResponse>(items, PaginationMetadata.Create(page, pageSize, totalCount));
         return new InventoryLedgerPagedResponse(summary, pagedData);
     }
 

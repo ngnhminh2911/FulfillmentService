@@ -27,74 +27,18 @@ public class WarehouseService : IWarehouseService
         _locations = locations ?? throw new ArgumentNullException(nameof(locations));
     }
 
-    public async Task<Result<WarehouseDto>> CreateAsync(CreateWarehouseRequest request, Guid? sellerId, CancellationToken cancellationToken = default)
-    {
-        var sellerCheck = await EnsureSellerAvailableAsync(sellerId, cancellationToken);
-        if (sellerCheck.IsFailure)
-            return sellerCheck.Error;
-
-        var normalizedCode = request.Code.Trim().ToUpperInvariant();
-        var codeCheck = await EnsureCodeAvailableAsync(normalizedCode, cancellationToken);
-        if (codeCheck.IsFailure)
-            return codeCheck.Error;
-
-        var warehouseResult = await BuildVerifiedWarehouseAsync(
-            normalizedCode,
-            sellerId,
-            new WarehousePatch(
-                request.Name,
-                request.Address,
-                request.ContactPhone,
-                request.ProvinceId,
-                request.DistrictId,
-                request.WardCode,
-                request.ProvinceName,
-                request.GhnShopId),
-            cancellationToken);
-
-        if (warehouseResult.IsFailure)
-            return warehouseResult.Error;
-
-        var warehouse = warehouseResult.Value;
-        _dbContext.Warehouses.Add(warehouse);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        return WarehouseMapper.ToDto(warehouse);
-    }
-
     public async Task<Result<InternalWarehouseResponse>> CreateInternalAsync(InternalCreateWarehouseRequest request, CancellationToken cancellationToken = default)
     {
-        var effectiveSellerId = request.UserId != Guid.Empty ? request.UserId : request.SellerId;
+        var effectiveSellerId = request.EffectiveSellerId;
         var existingWarehouse = await _dbContext.Warehouses
             .FirstOrDefaultAsync(w => w.IsActive && w.SellerId == effectiveSellerId, cancellationToken);
 
         if (existingWarehouse != null)
         {
-            var hasAddress = existingWarehouse.ProvinceId.HasValue && existingWarehouse.DistrictId.HasValue && !string.IsNullOrWhiteSpace(existingWarehouse.WardCode);
-            var givesAddress = request.ProvinceId.HasValue || request.DistrictId.HasValue || !string.IsNullOrWhiteSpace(request.WardCode);
-            if (!hasAddress && givesAddress)
-            {
-                var patch = new WarehousePatch(
-                    Name: null,
-                    Address: request.PickupAddress,
-                    ContactPhone: request.ContactPhone,
-                    ProvinceId: request.ProvinceId,
-                    DistrictId: request.DistrictId,
-                    WardCode: request.WardCode,
-                    ProvinceName: request.ProvinceName,
-                    GhnShopId: null);
-
-                var applyResult = await ApplyUpdateToEntityAsync(existingWarehouse, patch, checkOnlyIfAddressProvided: true, cancellationToken);
-                if (applyResult.IsFailure)
-                    return applyResult.Error;
-
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-
             return new InternalWarehouseResponse(
                 existingWarehouse.Id,
                 effectiveSellerId,
-                existingWarehouse.IsDisabled ? "INACTIVE" : "ACTIVE",
+                "ACTIVE",
                 existingWarehouse.CreatedAt);
         }
 
@@ -103,6 +47,9 @@ public class WarehouseService : IWarehouseService
         var warehouseResult = await BuildVerifiedWarehouseAsync(
             generatedCode,
             effectiveSellerId,
+            request.ProvinceId,
+            request.DistrictId,
+            request.WardCode,
             new WarehousePatch(
                 request.ShopName,
                 request.PickupAddress,
@@ -123,7 +70,7 @@ public class WarehouseService : IWarehouseService
 
         return new InternalWarehouseResponse(
             warehouse.Id,
-            request.SellerId,
+            effectiveSellerId,
             "ACTIVE",
             warehouse.CreatedAt);
     }
@@ -159,29 +106,14 @@ public class WarehouseService : IWarehouseService
         CancellationToken cancellationToken = default)
     {
         var warehouse = await _dbContext.Warehouses
+            .AsNoTracking()
             .FirstOrDefaultAsync(w => w.SellerId == userId && w.IsActive, cancellationToken);
 
         if (warehouse == null)
         {
-            var generatedCode = await GenerateUniqueCodeAsync(userId, cancellationToken);
-            var resolvedName = !string.IsNullOrWhiteSpace(shopName)
-                ? shopName.Trim()
-                : $"Kho Riêng Gian Hàng ({generatedCode})";
-            var resolvedAddress = !string.IsNullOrWhiteSpace(address)
-                ? address.Trim()
-                : "Kho hàng riêng của Seller";
-
-            warehouse = new Warehouse
-            {
-                Code = generatedCode,
-                Name = resolvedName,
-                SellerId = userId,
-                Address = resolvedAddress,
-                IsActive = true
-            };
-
-            _dbContext.Warehouses.Add(warehouse);
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            return Error.NotFound(
+                "WAREHOUSE_NOT_FOUND",
+                "No active warehouse found for this seller. A warehouse with a complete province, district, and ward address must be created first.");
         }
 
         return WarehouseMapper.ToDto(warehouse);
@@ -229,37 +161,7 @@ public class WarehouseService : IWarehouseService
         return true;
     }
 
-    public async Task<Result<WarehouseDto>> SetActiveStatusAsync(Guid id, bool isActive, Guid currentUserId = default, bool isAdmin = false, CancellationToken cancellationToken = default)
-    {
-        var warehouseResult = await GetOwnedWarehouseOrFailureAsync(id, currentUserId, isAdmin, "You do not have permission to change status of this warehouse.", cancellationToken);
-        if (warehouseResult.IsFailure)
-            return warehouseResult.Error;
-
-        var warehouse = warehouseResult.Value;
-        warehouse.IsActive = isActive;
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        return WarehouseMapper.ToDto(warehouse);
-    }
-
     // ==================== PRIVATE SHARED HELPERS ====================
-
-    private Task<Result> EnsureSellerAvailableAsync(Guid? sellerId, CancellationToken cancellationToken)
-    {
-        if (!sellerId.HasValue)
-            return Task.FromResult(Result.Success());
-
-        return _dbContext.EnsureNotExistsAsync<Warehouse>(
-            w => w.SellerId == sellerId.Value && w.IsActive,
-            Error.Validation("SELLER_ALREADY_HAS_WAREHOUSE", "A warehouse is already registered for this seller account."),
-            cancellationToken);
-    }
-
-    private Task<Result> EnsureCodeAvailableAsync(string normalizedCode, CancellationToken cancellationToken) =>
-        _dbContext.EnsureNotExistsAsync<Warehouse>(
-            w => w.Code == normalizedCode,
-            Error.Validation("WAREHOUSE_CODE_TAKEN", $"Warehouse code '{normalizedCode}' is already in use."),
-            cancellationToken);
 
     private async Task<Result<Warehouse>> GetOwnedWarehouseOrFailureAsync(
         Guid id,
@@ -276,35 +178,33 @@ public class WarehouseService : IWarehouseService
             return warehouseResult.Error;
 
         var warehouse = warehouseResult.Value;
-        if (!isAdmin && currentUserId != Guid.Empty && warehouse.SellerId != currentUserId)
-            return Error.Forbidden("FORBIDDEN", forbiddenMessage);
+        var accessResult = warehouse.EnsureAccessibleBy(currentUserId, isAdmin, forbiddenMessage);
+        if (accessResult.IsFailure)
+            return accessResult.Error;
 
         return warehouse;
     }
 
-    private async Task<Result<ShippingLocationValidationResponse?>> EnsureVerifiedAddressAsync(
-        int? provinceId,
-        int? districtId,
-        string? wardCode,
+    private async Task<Result<ShippingLocationValidationResponse>> EnsureVerifiedAddressAsync(
+        int provinceId,
+        int districtId,
+        string wardCode,
         CancellationToken cancellationToken)
     {
-        var ward = wardCode?.Trim();
-        if (!provinceId.HasValue && !districtId.HasValue && string.IsNullOrEmpty(ward))
-            return Result.Success<ShippingLocationValidationResponse?>(null);
-
-        if (!provinceId.HasValue || !districtId.HasValue || string.IsNullOrEmpty(ward))
-            return Error.Validation("WAREHOUSE_ADDRESS_INCOMPLETE", "The province, district and ward of a warehouse address must be given together.");
+        var ward = wardCode.Trim();
+        if (provinceId <= 0 || districtId <= 0 || string.IsNullOrEmpty(ward))
+            return Error.Validation("WAREHOUSE_ADDRESS_INCOMPLETE", "ProvinceId, DistrictId and WardCode are required.");
 
         try
         {
             var result = await _locations.ValidateLocationAsync(
-                new ValidateShippingLocationRequest(provinceId.Value, districtId.Value, ward),
+                new ValidateShippingLocationRequest(provinceId, districtId, ward),
                 cancellationToken);
 
             if (!result.IsValid)
                 return Error.Validation("VAL_INVALID_LOCATION", result.Message ?? "The province, district and ward do not match.");
 
-            return Result.Success<ShippingLocationValidationResponse?>(result);
+            return Result.Success(result);
         }
         catch (BusinessRuleValidationException ex)
         {
@@ -315,14 +215,17 @@ public class WarehouseService : IWarehouseService
     private async Task<Result<Warehouse>> BuildVerifiedWarehouseAsync(
         string code,
         Guid? sellerId,
+        int provinceId,
+        int districtId,
+        string wardCode,
         WarehousePatch data,
         CancellationToken cancellationToken)
     {
-        var verifiedResult = await EnsureVerifiedAddressAsync(data.ProvinceId, data.DistrictId, data.WardCode, cancellationToken);
+        var verifiedResult = await EnsureVerifiedAddressAsync(provinceId, districtId, wardCode, cancellationToken);
         if (verifiedResult.IsFailure)
             return verifiedResult.Error;
 
-        return WarehouseMapper.ToEntity(code, sellerId, data, verifiedResult.Value?.ProvinceName);
+        return WarehouseMapper.ToEntity(code, sellerId, data, provinceId, districtId, wardCode, verifiedResult.Value.ProvinceName);
     }
 
     private async Task<Result<Warehouse>> ApplyUpdateToEntityAsync(
@@ -331,6 +234,9 @@ public class WarehouseService : IWarehouseService
         bool checkOnlyIfAddressProvided,
         CancellationToken cancellationToken)
     {
+        if (patch.ProvinceId is <= 0)
+            return Error.Validation("VAL_INVALID_PROVINCE", "ProvinceId must be greater than 0.");
+
         if (patch.DistrictId is <= 0)
             return Error.Validation("VAL_INVALID_DISTRICT", "DistrictId must be greater than 0.");
 

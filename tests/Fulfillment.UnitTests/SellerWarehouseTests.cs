@@ -73,7 +73,7 @@ public sealed class SellerWarehouseTests
     private static Warehouse Warehouse(Guid? sellerId, string name, int district = 1442, bool active = true) => new()
     {
         Id = Guid.NewGuid(), SellerId = sellerId, Code = "W-" + Guid.NewGuid().ToString("N")[..6], Name = name, Address = $"{name} street",
-        ContactPhone = "0912345678", ProvinceId = district > 0 ? 202 : null, DistrictId = district, WardCode = "20101", IsActive = active
+        ContactPhone = "0912345678", ProvinceId = 202, DistrictId = district, WardCode = "20101", IsActive = active
     };
 
     private static CreateShipmentRequest Create(Guid sellerId) => new(

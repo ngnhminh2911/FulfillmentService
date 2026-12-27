@@ -16,14 +16,10 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class ShippingController : ControllerBase
 {
     private readonly IShippingLocationService _locationService;
-    private readonly IShippingQuoteService _quoteService;
 
-    public ShippingController(
-        IShippingLocationService locationService,
-        IShippingQuoteService quoteService)
+    public ShippingController(IShippingLocationService locationService)
     {
         _locationService = locationService ?? throw new ArgumentNullException(nameof(locationService));
-        _quoteService = quoteService ?? throw new ArgumentNullException(nameof(quoteService));
     }
 
     /// <summary>
@@ -74,20 +70,6 @@ public sealed class ShippingController : ControllerBase
     }
 
     /// <summary>
-    /// Retrieves available shipping service packages between two districts.
-    /// </summary>
-    [HttpGet("services")]
-    [AllowAnonymous]
-    public async Task<ActionResult<IReadOnlyList<AvailableShippingServiceDto>>> GetServices(
-        [FromQuery] int fromDistrictId,
-        [FromQuery] int toDistrictId,
-        CancellationToken cancellationToken)
-    {
-        var services = await _locationService.GetAvailableServicesAsync(fromDistrictId, toDistrictId, cancellationToken);
-        return Ok(services);
-    }
-
-    /// <summary>
     /// Retrieves carrier pickup shifts for seller scheduling.
     /// </summary>
     [HttpGet("pick-shifts")]
@@ -96,22 +78,5 @@ public sealed class ShippingController : ControllerBase
     {
         var shifts = await _locationService.GetPickShiftsAsync(cancellationToken);
         return Ok(shifts);
-    }
-
-    /// <summary>
-    /// Calculates estimated shipping fee for cart/PDP preview without creating draft orders.
-    /// </summary>
-    [HttpPost("quote")]
-    [AllowAnonymous]
-    public async Task<IActionResult> Quote(
-        [FromBody] ShopShippingQuoteRequest request,
-        [FromHeader(Name = "X-Carrier-Code")] string? headerCarrierCode,
-        CancellationToken cancellationToken)
-    {
-        var effectiveRequest = !string.IsNullOrWhiteSpace(headerCarrierCode) && string.IsNullOrWhiteSpace(request.CarrierCode)
-            ? request with { CarrierCode = headerCarrierCode }
-            : request;
-        var result = await _quoteService.CalculateShippingFeeAsync(effectiveRequest, cancellationToken);
-        return result.ToActionResult(this);
     }
 }

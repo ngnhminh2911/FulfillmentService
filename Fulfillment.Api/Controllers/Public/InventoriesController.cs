@@ -17,18 +17,15 @@ public sealed class InventoriesController : ControllerBase
 {
     private readonly IInventoryStockService _inventoryAppService;
     private readonly IInventoryQueryService _inventoryQueryService;
-    private readonly IInventoryImportService _inventoryImportService;
     private readonly IInventoryExportService _inventoryExportService;
 
     public InventoriesController(
         IInventoryStockService inventoryAppService,
         IInventoryQueryService inventoryQueryService,
-        IInventoryImportService inventoryImportService,
         IInventoryExportService inventoryExportService)
     {
         _inventoryAppService = inventoryAppService;
         _inventoryQueryService = inventoryQueryService;
-        _inventoryImportService = inventoryImportService;
         _inventoryExportService = inventoryExportService;
     }
 
@@ -61,19 +58,6 @@ public sealed class InventoriesController : ControllerBase
             return errorResult;
 
         return (await _inventoryAppService.AdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
-    }
-
-    /// <summary>Adjusts inventory balances for multiple product SKUs in one atomic batch (Intake or Adjust).</summary>
-    [HttpPost("batch-adjust")]
-    [RequireRole("seller", "admin")]
-    public async Task<IActionResult> BatchAdjustInventory(
-        [FromBody] BatchAdjustInventoryRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!this.TryGetUserId(out var userId, out var errorResult))
-            return errorResult;
-
-        return (await _inventoryAppService.BatchAdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Retrieves inventory balance by SKU ID.</summary>
@@ -119,63 +103,6 @@ public sealed class InventoriesController : ControllerBase
 
         var fileName = $"so_cai_kho_{DateTime.UtcNow:yyyyMMdd_HHmmss}.xlsx";
         return File(result.Value, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
-    }
-
-    /// <summary>Retrieves audit transaction ledgers linked to a specific business reference (Order, Auction, Import).</summary>
-    [HttpGet("ledgers/reference/{referenceType}/{referenceId}")]
-    [RequireRole("seller", "admin", "staff")]
-    public async Task<IActionResult> GetLedgersByReference(
-        [FromRoute] string referenceType,
-        [FromRoute] string referenceId,
-        CancellationToken cancellationToken)
-    {
-        if (!this.TryGetUserId(out var userId, out var errorResult))
-            return errorResult;
-
-        return (await _inventoryQueryService.GetLedgersByReferenceAsync(referenceType, referenceId, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
-    }
-
-    /// <summary>Retrieves inventory transaction ledgers for a product SKU.</summary>
-    [HttpGet("{skuId:guid}/ledgers")]
-    [RequireRole("seller", "admin", "staff")]
-    public async Task<IActionResult> GetLedgersBySkuId(
-        [FromRoute] Guid skuId,
-        CancellationToken cancellationToken)
-    {
-        var userId = this.GetUserId() ?? Guid.Empty;
-        var isAdminOrStaff = this.IsAdmin() || this.IsStaff();
-        return (await _inventoryQueryService.GetLedgersBySkuIdAsync(skuId, userId, isAdminOrStaff, cancellationToken)).ToActionResult(this);
-    }
-
-    /// <summary>Analyzes an uploaded Excel/CSV file with AI schema inference and returns a deterministic preview.</summary>
-    [HttpPost("import-preview")]
-    [RequireRole("seller", "admin")]
-    public async Task<IActionResult> ImportPreview(
-        IFormFile file,
-        [FromQuery] Guid? warehouseId,
-        CancellationToken cancellationToken)
-    {
-        if (!this.TryGetUserId(out var userId, out var errorResult))
-            return errorResult;
-
-        if (file == null || file.Length == 0)
-            return BadRequest(new { message = "No file was uploaded." });
-
-        using var stream = file.OpenReadStream();
-        return (await _inventoryImportService.PreviewImportAsync(stream, file.FileName, warehouseId, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
-    }
-
-    /// <summary>Confirms and commits smart inventory adjustments atomically into database.</summary>
-    [HttpPost("batch-commit-import")]
-    [RequireRole("seller", "admin")]
-    public async Task<IActionResult> BatchCommitImport(
-        [FromBody] BatchAdjustInventoryRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!this.TryGetUserId(out var userId, out var errorResult))
-            return errorResult;
-
-        return (await _inventoryAppService.BatchAdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 
     /// <summary>Updates low stock alert threshold and toggle for a specific SKU.</summary>
@@ -249,18 +176,5 @@ public sealed class InventoriesController : ControllerBase
         }
 
         return Ok(result.Value);
-    }
-
-    /// <summary>Retrieves aggregated inventory analytics and filtered items with sorting.</summary>
-    [HttpGet("analytics")]
-    [RequireRole("seller", "admin", "staff")]
-    public async Task<IActionResult> GetAnalytics(
-        [FromQuery] InventoryAnalyticsFilterRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!this.TryGetUserId(out var userId, out var errorResult))
-            return errorResult;
-
-        return (await _inventoryQueryService.GetAnalyticsAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
     }
 }

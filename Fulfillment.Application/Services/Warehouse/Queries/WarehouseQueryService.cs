@@ -21,16 +21,6 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
-    public async Task<Result<WarehouseDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(
-            id,
-            Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{id}' was not found."),
-            asNoTracking: true,
-            cancellationToken);
-        return warehouseResult.Map(WarehouseMapper.ToDto);
-    }
-
     public async Task<Result<WarehouseDto>> GetBySellerIdAsync(Guid sellerId, CancellationToken cancellationToken = default)
     {
         var warehouseResult = await _dbContext.FindOrFailureAsync<Warehouse>(
@@ -42,30 +32,14 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
         return warehouseResult.Map(WarehouseMapper.ToDto);
     }
 
-    public async Task<PagedData<WarehouseDto>> ListActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default)
-    {
-        var (safePage, safePageSize) = PaginationConstants.Normalize(page, pageSize);
-
-        var query = _dbContext.Warehouses
+    public Task<PagedData<WarehouseDto>> ListActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+        => _dbContext.Warehouses
             .AsNoTracking()
-            .Where(w => w.IsActive);
-
-        var totalCount = await query.CountAsync(cancellationToken);
-        var metadata = PaginationMetadata.Create(safePage, safePageSize, totalCount);
-        if (totalCount == 0 || (long)(safePage - 1) * safePageSize >= totalCount)
-            return new PagedData<WarehouseDto>(Array.Empty<WarehouseDto>(), metadata);
-
-        var items = await query
+            .Where(w => w.IsActive)
             .OrderBy(w => w.Name)
-            .Skip((safePage - 1) * safePageSize)
-            .Take(safePageSize)
-            .Select(WarehouseMapper.DtoProjection)
-            .ToListAsync(cancellationToken);
+            .ToPagedDataAsync(page, pageSize, WarehouseMapper.DtoProjection, cancellationToken: cancellationToken);
 
-        return new PagedData<WarehouseDto>(items, metadata);
-    }
-
-    public async Task<PagedData<WarehouseDto>> SearchWarehousesAsync(
+    public Task<PagedData<WarehouseDto>> SearchWarehousesAsync(
         int page,
         int pageSize,
         string? keyword = null,
@@ -76,8 +50,6 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
         Guid? sellerId = null,
         CancellationToken cancellationToken = default)
     {
-        var (safePage, safePageSize) = PaginationConstants.Normalize(page, pageSize);
-
         var query = _dbContext.Warehouses.AsNoTracking();
 
         if (isActive.HasValue)
@@ -104,18 +76,8 @@ public sealed class WarehouseQueryService : IWarehouseQueryService
                                      (w.ContactPhone != null && w.ContactPhone.ToLower().Contains(kw)));
         }
 
-        var totalCount = await query.CountAsync(cancellationToken);
-        var metadata = PaginationMetadata.Create(safePage, safePageSize, totalCount);
-        if (totalCount == 0 || (long)(safePage - 1) * safePageSize >= totalCount)
-            return new PagedData<WarehouseDto>(Array.Empty<WarehouseDto>(), metadata);
-
-        var items = await query
+        return query
             .OrderByDescending(w => w.CreatedAt)
-            .Skip((safePage - 1) * safePageSize)
-            .Take(safePageSize)
-            .Select(WarehouseMapper.DtoProjection)
-            .ToListAsync(cancellationToken);
-
-        return new PagedData<WarehouseDto>(items, metadata);
+            .ToPagedDataAsync(page, pageSize, WarehouseMapper.DtoProjection, cancellationToken: cancellationToken);
     }
 }
