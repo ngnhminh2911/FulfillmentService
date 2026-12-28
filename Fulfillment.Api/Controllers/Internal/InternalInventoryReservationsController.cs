@@ -8,7 +8,7 @@ using Fulfillment.Application.Features.Inventories.Commands.CommitReservation;
 using Fulfillment.Application.Features.Inventories.Commands.CreateReservation;
 using Fulfillment.Application.Features.Inventories.Commands.ReleaseReservation;
 using Fulfillment.Application.Features.Inventories.Commands.ReleaseReservationItems;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 

@@ -1,4 +1,4 @@
-﻿namespace Fulfillment.Api.Controllers.Public;
+namespace Fulfillment.Api.Controllers.Public;
 
 using System;
 using System.Text.Json;
@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Fulfillment.Api.Filters;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Domain.Enums;
 using Fulfillment.Infrastructure.Carriers.Ghn;

@@ -2,7 +2,7 @@ namespace Fulfillment.Application.Interfaces.Shipping;
 
 using System.Threading;
 using System.Threading.Tasks;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using Fulfillment.Domain.Enums;
 
 public interface ICarrierGateway

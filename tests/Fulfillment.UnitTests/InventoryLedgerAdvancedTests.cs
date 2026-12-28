@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Excel;
 using Fulfillment.Infrastructure.Persistence;

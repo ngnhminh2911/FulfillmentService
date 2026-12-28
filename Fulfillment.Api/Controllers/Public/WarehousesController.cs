@@ -11,7 +11,7 @@ using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouse;
 using Fulfillment.Application.Features.Warehouses.Queries.GetMyWarehouse;
 using Fulfillment.Application.Features.Warehouses.Queries.GetWarehouseBySellerId;
 using Fulfillment.Application.Features.Warehouses.Queries.SearchWarehouses;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;

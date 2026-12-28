@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Fulfillment.Api.Extensions;
 using Fulfillment.Application.Features.Shipments.Commands.CancelShipmentByOrderId;
 using Fulfillment.Application.Features.Shipments.Commands.CreateShipment;
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 

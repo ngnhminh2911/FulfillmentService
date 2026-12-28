@@ -16,7 +16,7 @@ using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkuId;
 using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkus;
 using Fulfillment.Application.Features.Inventories.Queries.GetInventoryLedgers;
 using Fulfillment.Application.Features.Inventories.Queries.GetLowStockAlerts;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 

@@ -4,7 +4,7 @@ using System;
 using System.Text.Json;
 using FluentAssertions;
 using Xunit;
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 using Fulfillment.Domain.Enums;
 using Fulfillment.Infrastructure.Carriers.Ghn;
 

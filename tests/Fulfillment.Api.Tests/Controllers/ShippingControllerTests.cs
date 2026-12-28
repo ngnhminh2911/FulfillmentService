@@ -10,7 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Api.Tests.Infrastructure;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using Fulfillment.Domain.Exceptions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;

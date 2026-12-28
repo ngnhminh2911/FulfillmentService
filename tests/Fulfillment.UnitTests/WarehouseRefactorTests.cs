@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Results;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;

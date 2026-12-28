@@ -3,7 +3,7 @@ namespace Fulfillment.Infrastructure.Carriers;
 using System;
 using System.Collections.Generic;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using Fulfillment.Infrastructure.Carriers.Ghn;
 using Fulfillment.Infrastructure.Carriers.Simulator;
 using Microsoft.Extensions.Configuration;

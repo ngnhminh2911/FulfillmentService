@@ -1,10 +1,10 @@
-﻿namespace Fulfillment.UnitTests;
+namespace Fulfillment.UnitTests;
 
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Domain.Enums;
 using Fulfillment.Infrastructure.HttpClients;

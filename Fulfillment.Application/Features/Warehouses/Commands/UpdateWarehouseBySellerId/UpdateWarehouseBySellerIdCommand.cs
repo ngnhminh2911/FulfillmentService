@@ -2,7 +2,7 @@ namespace Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouseBy
 
 using System;
 using Fulfillment.Application.Common.Results;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 using MediatR;
 
 public sealed record UpdateWarehouseBySellerIdCommand(

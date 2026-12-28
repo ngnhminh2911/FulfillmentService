@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 
 /// <summary>Stands in for the GHN lists in API tests that are not about the lists: every province, district and ward chain is confirmed.</summary>
 public sealed class AcceptingLocations : IShippingLocationService

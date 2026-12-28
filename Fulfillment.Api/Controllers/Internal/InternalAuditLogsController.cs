@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
-using Fulfillment.Application.Services.Audit;
+using Fulfillment.Application.Contracts.Audit;
 
 /// <summary>Lets the central log service pull audit records that have not been synced yet.</summary>
 [ApiController]

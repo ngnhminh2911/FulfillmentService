@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 

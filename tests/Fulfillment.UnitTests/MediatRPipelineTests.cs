@@ -7,7 +7,7 @@ using Fulfillment.Application;
 using Fulfillment.Application.Features.Warehouses.Commands.InitializeWarehouse;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 using Fulfillment.Infrastructure.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;

@@ -8,8 +8,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
 using Fulfillment.Api.Tests.Infrastructure;
-using Fulfillment.Application.Services.Inventory;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Inventory;
+using Fulfillment.Application.Contracts.Warehouse;
 using Fulfillment.Domain.Enums;
 
 public class WarehousesControllerTests : IClassFixture<FulfillmentWebApplicationFactory>

@@ -3,7 +3,7 @@ namespace Fulfillment.Api.Tests.Controllers;
 using System;
 using System.Collections.Generic;
 using Fulfillment.Api.Extensions;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;

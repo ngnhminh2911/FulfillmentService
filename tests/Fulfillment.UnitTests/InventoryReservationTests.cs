@@ -9,7 +9,7 @@ using Fulfillment.Application.Features.Inventories.Commands.AutoExpireReservatio
 using Fulfillment.Application.Features.Inventories.Commands.CommitReservation;
 using Fulfillment.Application.Features.Inventories.Commands.CreateReservation;
 using Fulfillment.Application.Features.Inventories.Commands.ReleaseReservation;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Constants;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Domain.Exceptions;

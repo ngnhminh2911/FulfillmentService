@@ -8,7 +8,7 @@ using Fulfillment.Application.Features.Inventories.Commands.BatchReleaseReservat
 using Fulfillment.Application.Features.Inventories.Commands.CommitReservation;
 using Fulfillment.Application.Features.Inventories.Commands.CreateReservation;
 using Fulfillment.Application.Features.Inventories.Commands.ReleaseReservationItems;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;

@@ -9,7 +9,7 @@ using Fulfillment.Application.Features.Inventories.Commands.AdjustInventory;
 using Fulfillment.Application.Features.Inventories.Commands.DeclareInventory;
 using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkuId;
 using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkus;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Enums;
 using Fulfillment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;

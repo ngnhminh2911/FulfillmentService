@@ -1,7 +1,7 @@
 namespace Fulfillment.Application.Features.Warehouses.Commands.InitializeWarehouse;
 
 using FluentValidation;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 
 public sealed class InitializeWarehouseCommandValidator : AbstractValidator<InitializeWarehouseCommand>
 {

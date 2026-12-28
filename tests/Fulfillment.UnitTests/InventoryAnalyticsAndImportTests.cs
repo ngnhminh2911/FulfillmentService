@@ -7,7 +7,7 @@ using FluentAssertions;
 using Fulfillment.Application.Features.Inventories.Commands.UpdateStockThreshold;
 using Fulfillment.Application.Features.Inventories.Queries.GetDeadStockAlerts;
 using Fulfillment.Application.Features.Inventories.Queries.GetLowStockAlerts;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.AI;
 using Fulfillment.Infrastructure.Persistence;

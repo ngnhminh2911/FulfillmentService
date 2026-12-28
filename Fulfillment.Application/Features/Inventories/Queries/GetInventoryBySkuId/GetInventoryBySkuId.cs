@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Entities;
 using MediatR;
 

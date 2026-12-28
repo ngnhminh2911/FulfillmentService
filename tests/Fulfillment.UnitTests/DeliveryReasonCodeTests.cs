@@ -4,7 +4,7 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.HttpClients;
 using Fulfillment.Infrastructure.Persistence;

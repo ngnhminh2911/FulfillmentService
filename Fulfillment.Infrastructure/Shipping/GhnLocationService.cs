@@ -11,7 +11,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using Fulfillment.Domain.Exceptions;
 using Fulfillment.Infrastructure.Carriers.Ghn;
 using Microsoft.Extensions.Caching.Memory;

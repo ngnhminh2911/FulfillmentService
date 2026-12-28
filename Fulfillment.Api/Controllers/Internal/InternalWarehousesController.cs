@@ -7,7 +7,7 @@ using Fulfillment.Api.Extensions;
 using Fulfillment.Application.Features.Warehouses.Commands.DeleteWarehouseBySellerId;
 using Fulfillment.Application.Features.Warehouses.Commands.InitializeWarehouse;
 using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouseBySellerId;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 

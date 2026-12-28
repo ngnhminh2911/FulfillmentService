@@ -2,7 +2,7 @@ namespace Fulfillment.Application.Features.Warehouses.Queries.GetWarehouseBySell
 
 using System;
 using Fulfillment.Application.Common.Results;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 using MediatR;
 
 public sealed record GetWarehouseBySellerIdQuery(Guid SellerId) : IRequest<Result<WarehouseDto>>;

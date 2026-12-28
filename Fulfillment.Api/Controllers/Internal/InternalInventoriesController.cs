@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Fulfillment.Api.Extensions;
 using Fulfillment.Application.Features.Inventories.Commands.DeclareInventory;
 using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkus;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 

@@ -5,8 +5,8 @@ using System.Threading.Tasks;
 using Fulfillment.Api.Extensions;
 using Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote;
 using Fulfillment.Application.Features.Shipping.Queries.ValidateShippingLocation;
-using Fulfillment.Application.Services.Shipment;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipment;
+using Fulfillment.Application.Contracts.Shipping;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 

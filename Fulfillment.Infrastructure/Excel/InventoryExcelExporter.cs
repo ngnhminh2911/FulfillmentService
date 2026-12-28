@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using ClosedXML.Excel;
 using Fulfillment.Application.Interfaces.Excel;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 
 public class InventoryExcelExporter : IInventoryExcelExporter
 {

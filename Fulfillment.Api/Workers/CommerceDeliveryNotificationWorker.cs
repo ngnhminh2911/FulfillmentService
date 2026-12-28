@@ -1,6 +1,6 @@
 namespace Fulfillment.Api.Workers;
 
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 
 /// <summary>Keeps retrying the delivery updates Commerce has not acknowledged yet (see <see cref="DeliveryNotificationOutbox"/>).</summary>
 public sealed class CommerceDeliveryNotificationWorker : BackgroundService

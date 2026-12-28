@@ -8,7 +8,7 @@ using Fulfillment.Application.Features.Shipping.Queries.GetDistricts;
 using Fulfillment.Application.Features.Shipping.Queries.GetPickShifts;
 using Fulfillment.Application.Features.Shipping.Queries.GetProvinces;
 using Fulfillment.Application.Features.Shipping.Queries.GetWards;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

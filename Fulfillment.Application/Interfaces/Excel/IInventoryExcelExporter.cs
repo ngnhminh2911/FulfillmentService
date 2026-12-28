@@ -2,7 +2,7 @@ namespace Fulfillment.Application.Interfaces.Excel;
 
 using System;
 using System.Collections.Generic;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Contracts.Inventory;
 
 public interface IInventoryExcelExporter
 {

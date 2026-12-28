@@ -1,7 +1,7 @@
 namespace Fulfillment.Api.Extensions;
 
 using System.Globalization;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using Microsoft.AspNetCore.Mvc;
 
 /// <summary>

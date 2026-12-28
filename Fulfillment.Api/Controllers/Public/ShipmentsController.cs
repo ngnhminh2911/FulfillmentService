@@ -11,7 +11,7 @@ using Fulfillment.Application.Features.Shipments.Queries.GetPrintLabel;
 using Fulfillment.Application.Features.Shipments.Queries.GetShipmentByOrderId;
 using Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumber;
 using Fulfillment.Application.Features.Shipments.Queries.ListShipments;
-using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Contracts.Shipment;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 

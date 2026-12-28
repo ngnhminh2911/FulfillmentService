@@ -2,7 +2,7 @@ namespace Fulfillment.Application.Features.Warehouses.Queries.SearchWarehouses;
 
 using System;
 using Fulfillment.Application.Common.Models;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Contracts.Warehouse;
 using MediatR;
 
 public sealed record SearchWarehousesQuery(

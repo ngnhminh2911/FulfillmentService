@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Fulfillment.Application.Exceptions;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 using Fulfillment.Domain.Enums;
 using Xunit;
 

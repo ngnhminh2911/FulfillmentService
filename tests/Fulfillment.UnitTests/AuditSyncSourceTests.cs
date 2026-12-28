@@ -4,7 +4,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Fulfillment.Application.Services.Audit;
+using Fulfillment.Application.Contracts.Audit;
 using Fulfillment.Domain.Entities;
 using Xunit;
 

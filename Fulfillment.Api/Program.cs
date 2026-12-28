@@ -25,11 +25,11 @@ builder.WebHost.ConfigureKestrel(options =>
     });
 });
 
-builder.Services.AddSingleton(new Fulfillment.Application.Services.Shipping.ShippingEstimateOptions(
+builder.Services.AddSingleton(new Fulfillment.Application.Contracts.Shipping.ShippingEstimateOptions(
     Enabled: builder.Configuration.GetValue("Shipping:EstimatedFee:Enabled", false),
     BaseFee: builder.Configuration.GetValue("Shipping:EstimatedFee:BaseFee", 30000m),
     PerExtra500Grams: builder.Configuration.GetValue("Shipping:EstimatedFee:PerExtra500Grams", 5000m)));
-builder.Services.AddSingleton(new Fulfillment.Application.Services.Shipment.ShippingBehaviorOptions(
+builder.Services.AddSingleton(new Fulfillment.Application.Contracts.Shipment.ShippingBehaviorOptions(
     EmitReturningStatus: builder.Configuration.GetValue("Shipping:EmitReturningStatus", false),
     AutoReturnAfterFailedAttempts: builder.Configuration.GetValue("Shipping:AutoReturnAfterFailedAttempts", false)));
 builder.Services.AddApplicationServices();

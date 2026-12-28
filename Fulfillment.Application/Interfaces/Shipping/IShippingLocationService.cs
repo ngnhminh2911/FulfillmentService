@@ -3,7 +3,7 @@ namespace Fulfillment.Application.Interfaces.Shipping;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipping;
 
 public interface IShippingLocationService
 {

@@ -7,8 +7,8 @@ using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Exceptions;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipment;
-using Fulfillment.Application.Services.Shipping;
+using Fulfillment.Application.Contracts.Shipment;
+using Fulfillment.Application.Contracts.Shipping;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
