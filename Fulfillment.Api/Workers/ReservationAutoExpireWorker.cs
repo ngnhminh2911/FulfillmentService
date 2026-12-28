@@ -3,7 +3,8 @@ namespace Fulfillment.Api.Workers;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Fulfillment.Application.Services.Inventory;
+using Fulfillment.Application.Features.Inventories.Commands.AutoExpireReservations;
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -33,9 +34,9 @@ public sealed class ReservationAutoExpireWorker : BackgroundService
             try
             {
                 using var scope = _serviceProvider.CreateScope();
-                var inventoryService = scope.ServiceProvider.GetRequiredService<IInventoryReservationService>();
+                var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 
-                var expiredResult = await inventoryService.AutoExpireReservationsAsync(stoppingToken);
+                var expiredResult = await mediator.Send(new AutoExpireReservationsCommand(), stoppingToken);
                 if (expiredResult.IsSuccess && expiredResult.Value > 0)
                 {
                     _logger.LogInformation("ReservationAutoExpireWorker successfully expired {Count} overdue reservation(s).", expiredResult.Value);

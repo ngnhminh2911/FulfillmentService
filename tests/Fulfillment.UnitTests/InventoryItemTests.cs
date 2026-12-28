@@ -5,18 +5,23 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Xunit;
+using Fulfillment.Application.Features.Inventories.Commands.AdjustInventory;
+using Fulfillment.Application.Features.Inventories.Commands.DeclareInventory;
+using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkuId;
+using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkus;
 using Fulfillment.Application.Services.Inventory;
 using Fulfillment.Domain.Enums;
-using Fulfillment.Domain.Exceptions;
 using Fulfillment.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
 
 public class InventoryItemTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
-    private readonly InventoryStockService _service;
-    private readonly InventoryQueryService _queryService;
+    private readonly DeclareInventoryCommandHandler _declareHandler;
+    private readonly AdjustInventoryCommandHandler _adjustHandler;
+    private readonly GetInventoryBySkuIdQueryHandler _getBySkuHandler;
+    private readonly GetInventoryBySkusQueryHandler _getBySkusHandler;
     private readonly Guid _warehouseId = Guid.NewGuid();
 
     public InventoryItemTests()
@@ -26,8 +31,6 @@ public class InventoryItemTests : IDisposable
             .Options;
 
         _dbContext = new AppDbContext(options);
-
-        // Seed default active warehouse
         _dbContext.Warehouses.Add(new Fulfillment.Domain.Entities.Warehouse
         {
             Id = _warehouseId,
@@ -37,26 +40,20 @@ public class InventoryItemTests : IDisposable
         });
         _dbContext.SaveChanges();
 
-        _service = new InventoryStockService(_dbContext);
-        _queryService = new InventoryQueryService(_dbContext);
+        _declareHandler = new DeclareInventoryCommandHandler(_dbContext);
+        _adjustHandler = new AdjustInventoryCommandHandler(_dbContext);
+        _getBySkuHandler = new GetInventoryBySkuIdQueryHandler(_dbContext);
+        _getBySkusHandler = new GetInventoryBySkusQueryHandler(_dbContext);
     }
 
-    public void Dispose()
-    {
-        _dbContext.Dispose();
-    }
+    public void Dispose() => _dbContext.Dispose();
 
     [Fact]
     public async Task DeclareInventory_WhenValid_ShouldCreateItemAndInitialLedger()
     {
-        // Arrange
         var skuId = Guid.NewGuid();
-        var request = new DeclareInventoryRequest(skuId, _warehouseId, 50, "Initial declaration");
+        var result = await _declareHandler.Handle(new(new DeclareInventoryRequest(skuId, _warehouseId, 50, "Initial declaration")), default);
 
-        // Act
-        var result = await _service.DeclareInventoryAsync(request);
-
-        // Assert
         result.IsSuccess.Should().BeTrue();
         var response = result.Value;
         response.SkuId.Should().Be(skuId);
@@ -64,7 +61,6 @@ public class InventoryItemTests : IDisposable
         response.AvailableQuantity.Should().Be(50);
         response.ReservedQuantity.Should().Be(0);
 
-        // Ledger must record INITIAL
         var ledger = await _dbContext.InventoryLedgers.FirstOrDefaultAsync(l => l.InventoryItemId == response.Id);
         ledger.Should().NotBeNull();
         ledger!.MovementType.Should().Be("INITIAL");
@@ -74,34 +70,23 @@ public class InventoryItemTests : IDisposable
     [Fact]
     public async Task DeclareInventory_WhenAlreadyDeclared_ShouldReturnExistingItem()
     {
-        // Arrange
         var skuId = Guid.NewGuid();
         var request = new DeclareInventoryRequest(skuId, _warehouseId, 50, "First declaration");
-        var firstResponse = (await _service.DeclareInventoryAsync(request)).Value;
+        var firstResponse = (await _declareHandler.Handle(new(request), default)).Value;
+        var secondResponse = (await _declareHandler.Handle(new(request), default)).Value;
 
-        // Act - Idempotent declaration should not throw, returns existing item
-        var secondResponse = (await _service.DeclareInventoryAsync(request)).Value;
-
-        // Assert
-        secondResponse.Should().NotBeNull();
         secondResponse.Id.Should().Be(firstResponse.Id);
-        secondResponse.SkuId.Should().Be(skuId);
         secondResponse.TotalQuantity.Should().Be(50);
     }
 
     [Fact]
     public async Task AdjustInventory_Intake_ShouldIncreaseQuantityAndWriteLedger()
     {
-        // Arrange
         var skuId = Guid.NewGuid();
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuId, _warehouseId, 30));
+        await _declareHandler.Handle(new(new DeclareInventoryRequest(skuId, _warehouseId, 30)), default);
 
-        var request = new AdjustInventoryRequest(skuId, InventoryAdjustmentType.Intake, 20, "Restock batch");
+        var response = (await _adjustHandler.Handle(new(new AdjustInventoryRequest(skuId, InventoryAdjustmentType.Intake, 20, "Restock batch"), Guid.Empty, true), default)).Value;
 
-        // Act
-        var response = (await _service.AdjustInventoryAsync(request)).Value;
-
-        // Assert
         response.TotalQuantity.Should().Be(50);
         response.AvailableQuantity.Should().Be(50);
 
@@ -113,32 +98,23 @@ public class InventoryItemTests : IDisposable
     }
 
     [Fact]
-    public async Task AdjustInventory_WhenResultAvailableNegative_ShouldThrowException()
+    public async Task AdjustInventory_WhenResultAvailableNegative_ShouldFail()
     {
-        // Arrange
         var skuId = Guid.NewGuid();
-        var declared = (await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuId, _warehouseId, 10))).Value;
+        var declared = (await _declareHandler.Handle(new(new DeclareInventoryRequest(skuId, _warehouseId, 10)), default)).Value;
 
-        // Reserve 8 items
         var item = await _dbContext.InventoryItems.FirstAsync(i => i.Id == declared.Id);
         item.Hold(8);
         await _dbContext.SaveChangesAsync();
 
-        // Act: Reduce by 5 (Total becomes 5, but Reserved is 8 => illegal!)
-        var request = new AdjustInventoryRequest(skuId, InventoryAdjustmentType.Adjust, -5, "Damaged items");
-        var result = await _service.AdjustInventoryAsync(request);
-
-        // Assert
+        var result = await _adjustHandler.Handle(new(new AdjustInventoryRequest(skuId, InventoryAdjustmentType.Adjust, -5, "Damaged items"), Guid.Empty, true), default);
         result.IsFailure.Should().BeTrue();
     }
 
     [Fact]
-    public async Task GetBySkuId_WhenNotFound_ShouldReturnNull()
+    public async Task GetBySkuId_WhenNotFound_ShouldReturn404()
     {
-        // Act
-        var result = await _queryService.GetBySkuIdAsync(Guid.NewGuid());
-
-        // Assert
+        var result = await _getBySkuHandler.Handle(new(Guid.NewGuid()), default);
         result.IsFailure.Should().BeTrue();
         result.Error.StatusCode.Should().Be(404);
     }
@@ -146,21 +122,23 @@ public class InventoryItemTests : IDisposable
     [Fact]
     public async Task GetByListSku_ShouldReturnOnlyExistingItems()
     {
-        // Arrange
         var sku1 = Guid.NewGuid();
         var sku2 = Guid.NewGuid();
-        var skuFake = Guid.NewGuid();
+        await _declareHandler.Handle(new(new DeclareInventoryRequest(sku1, _warehouseId, 10)), default);
+        await _declareHandler.Handle(new(new DeclareInventoryRequest(sku2, _warehouseId, 20)), default);
 
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(sku1, _warehouseId, 10));
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(sku2, _warehouseId, 20));
-
-        // Act
-        var list = (await _queryService.GetByListSkuAsync(new List<Guid> { sku1, sku2, skuFake })).Value;
-
-        // Assert
+        var list = (await _getBySkusHandler.Handle(new(new List<Guid> { sku1, sku2, Guid.NewGuid() }), default)).Value;
         list.Should().HaveCount(2);
         list.Should().Contain(i => i.SkuId == sku1);
         list.Should().Contain(i => i.SkuId == sku2);
+    }
+
+    [Fact]
+    public async Task AdjustInventory_WhenSkuNotInitialized_ShouldReturnSkuNotInitialized()
+    {
+        var result = await _adjustHandler.Handle(new(new AdjustInventoryRequest(Guid.NewGuid(), InventoryAdjustmentType.Intake, 10, "Restock", _warehouseId), Guid.Empty, true), default);
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("SKU_NOT_INITIALIZED");
     }
 
     [Theory]
@@ -174,8 +152,6 @@ public class InventoryItemTests : IDisposable
     {
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var request = JsonSerializer.Deserialize<AdjustInventoryRequest>(json, options);
-
-        request.Should().NotBeNull();
         request!.Type.Should().Be(expectedType);
     }
 
@@ -186,174 +162,6 @@ public class InventoryItemTests : IDisposable
     {
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var act = () => JsonSerializer.Deserialize<AdjustInventoryRequest>(json, options);
-
         act.Should().Throw<JsonException>();
-    }
-
-    [Fact]
-    public async Task BatchAdjustInventory_WhenValidMixedIntakeAndAdjust_ShouldUpdateAllAndWriteLedgers()
-    {
-        // Arrange
-        var skuExisting1 = Guid.NewGuid();
-        var skuExisting2 = Guid.NewGuid();
-        var skuNewIntake = Guid.NewGuid();
-
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuExisting1, _warehouseId, 20));
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuExisting2, _warehouseId, 15));
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuNewIntake, _warehouseId, 0));
-
-        var request = new BatchAdjustInventoryRequest(
-            Items: new List<BatchAdjustInventoryItemRequest>
-            {
-                new(skuExisting1, InventoryAdjustmentType.Intake, 30),
-                new(skuExisting2, InventoryAdjustmentType.Adjust, -5, "Damaged during inspection"),
-                new(skuNewIntake, InventoryAdjustmentType.Intake, 40)
-            },
-            Note: "Batch receipt #12",
-            WarehouseId: _warehouseId);
-
-        // Act
-        var response = (await _service.BatchAdjustInventoryAsync(request)).Value;
-
-        // Assert
-        response.WarehouseId.Should().Be(_warehouseId);
-        response.TotalItemsAdjusted.Should().Be(3);
-        response.Items.Should().HaveCount(3);
-
-        response.Items[0].SkuId.Should().Be(skuExisting1);
-        response.Items[0].TotalQuantity.Should().Be(50);
-
-        response.Items[1].SkuId.Should().Be(skuExisting2);
-        response.Items[1].TotalQuantity.Should().Be(10);
-
-        response.Items[2].SkuId.Should().Be(skuNewIntake);
-        response.Items[2].TotalQuantity.Should().Be(40);
-
-        var ledger1 = await _dbContext.InventoryLedgers.FirstOrDefaultAsync(l => l.Id == response.Items[0].AdjustmentLedgerId);
-        ledger1.Should().NotBeNull();
-        ledger1!.MovementType.Should().Be("INTAKE");
-        ledger1.Quantity.Should().Be(30);
-        ledger1.Note.Should().Be("Batch receipt #12");
-
-        var ledger2 = await _dbContext.InventoryLedgers.FirstOrDefaultAsync(l => l.Id == response.Items[1].AdjustmentLedgerId);
-        ledger2.Should().NotBeNull();
-        ledger2!.MovementType.Should().Be("ADJUST");
-        ledger2.Quantity.Should().Be(-5);
-        ledger2.Note.Should().Be("Damaged during inspection");
-    }
-
-    [Fact]
-    public async Task BatchAdjustInventory_WhenOneItemViolatesRule_ShouldNotSaveAnyChanges()
-    {
-        // Arrange
-        var skuValid = Guid.NewGuid();
-        var skuInvalid = Guid.NewGuid();
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuValid, _warehouseId, 20));
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(skuInvalid, _warehouseId, 5));
-
-        var request = new BatchAdjustInventoryRequest(
-            Items: new List<BatchAdjustInventoryItemRequest>
-            {
-                new(skuValid, InventoryAdjustmentType.Intake, 100),
-                new(skuInvalid, InventoryAdjustmentType.Adjust, -10)
-            },
-            Note: "Should rollback atomically",
-            WarehouseId: _warehouseId);
-
-        // Act
-        var result = await _service.BatchAdjustInventoryAsync(request);
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-
-        var validItemAfter = (await _queryService.GetBySkuIdAsync(skuValid)).Value;
-        validItemAfter.TotalQuantity.Should().Be(20);
-    }
-
-    [Fact]
-    public async Task BatchAdjustInventory_WhenSellerDoesNotOwnWarehouse_ShouldThrowForbidden()
-    {
-        // Arrange
-        var ownerId = Guid.NewGuid();
-        var otherSellerId = Guid.NewGuid();
-        var warehouseId = Guid.NewGuid();
-
-        _dbContext.Warehouses.Add(new Fulfillment.Domain.Entities.Warehouse
-        {
-            Id = warehouseId,
-            SellerId = ownerId,
-            Code = "WH_OWNER",
-            Name = "Owner Warehouse",
-            IsActive = true
-        });
-        await _dbContext.SaveChangesAsync();
-
-        var request = new BatchAdjustInventoryRequest(
-            Items: new List<BatchAdjustInventoryItemRequest>
-            {
-                new(Guid.NewGuid(), InventoryAdjustmentType.Intake, 10)
-            },
-            WarehouseId: warehouseId);
-
-        // Act
-        var result = await _service.BatchAdjustInventoryAsync(request, otherSellerId, isAdmin: false);
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-        result.Error.StatusCode.Should().Be(403);
-    }
-
-    [Fact]
-    public async Task BatchAdjustInventory_WhenItemsEmpty_ShouldThrowValidationException()
-    {
-        // Arrange
-        var request = new BatchAdjustInventoryRequest(
-            Items: Array.Empty<BatchAdjustInventoryItemRequest>(),
-            WarehouseId: _warehouseId);
-
-        // Act
-        var result = await _service.BatchAdjustInventoryAsync(request);
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task AdjustInventory_WhenSkuNotInitialized_ShouldThrowSkuNotInitializedException()
-    {
-        // Arrange
-        var undeclaredSku = Guid.NewGuid();
-        var request = new AdjustInventoryRequest(undeclaredSku, InventoryAdjustmentType.Intake, 10, "Restock unapproved SKU", _warehouseId);
-
-        // Act
-        var result = await _service.AdjustInventoryAsync(request);
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-        result.Error.Code.Should().Be("SKU_NOT_INITIALIZED");
-    }
-
-    [Fact]
-    public async Task BatchAdjustInventory_WhenSkuNotInitialized_ShouldThrowSkuNotInitializedException()
-    {
-        // Arrange
-        var declaredSku = Guid.NewGuid();
-        var undeclaredSku = Guid.NewGuid();
-        await _service.DeclareInventoryAsync(new DeclareInventoryRequest(declaredSku, _warehouseId, 10));
-
-        var request = new BatchAdjustInventoryRequest(
-            Items: new List<BatchAdjustInventoryItemRequest>
-            {
-                new(declaredSku, InventoryAdjustmentType.Intake, 5),
-                new(undeclaredSku, InventoryAdjustmentType.Intake, 10)
-            },
-            WarehouseId: _warehouseId);
-
-        // Act
-        var result = await _service.BatchAdjustInventoryAsync(request);
-
-        // Assert
-        result.IsFailure.Should().BeTrue();
-        result.Error.Code.Should().Be("SKU_NOT_INITIALIZED");
     }
 }

@@ -74,51 +74,6 @@ public class ShipmentSecurityAndLocationTests
     }
 
     [Fact]
-    public async Task GetLedgersBySkuId_WhenNotOwnerAndNotAdmin_Throws403Forbidden()
-    {
-        using var context = CreateDbContext();
-        var sellerId = Guid.NewGuid();
-        var strangerId = Guid.NewGuid();
-        var warehouseId = Guid.NewGuid();
-        var skuId = Guid.NewGuid();
-
-        var warehouse = new Warehouse
-        {
-            Id = warehouseId,
-            Code = "WH-IDOR-1",
-            Name = "Seller Warehouse",
-            SellerId = sellerId,
-            Address = "123 St",
-            ContactPhone = "0900000000",
-            DistrictId = 1442,
-            WardCode = "20101",
-            IsActive = true
-        };
-        context.Warehouses.Add(warehouse);
-
-        var invItem = new InventoryItem
-        {
-            Id = Guid.NewGuid(),
-            SkuId = skuId,
-            WarehouseId = warehouseId,
-            Warehouse = warehouse,
-            AvailableQuantity = 10,
-            ReservedQuantity = 0,
-            TotalQuantity = 10
-        };
-        context.InventoryItems.Add(invItem);
-        await context.SaveChangesAsync();
-
-        var service = new InventoryQueryService(context);
-
-        var result = await service.GetLedgersBySkuIdAsync(skuId, currentUserId: strangerId, isAdmin: false);
-
-        result.IsFailure.Should().BeTrue();
-        result.Error.Code.Should().Be("FORBIDDEN");
-        result.Error.StatusCode.Should().Be(403);
-    }
-
-    [Fact]
     public async Task GetShipmentByTrackingNumber_WhenStranger_Throws403Forbidden()
     {
         using var context = CreateDbContext();

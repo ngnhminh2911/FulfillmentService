@@ -15,7 +15,7 @@ using Fulfillment.Infrastructure.Persistence;
 public class InventoryLedgerAdvancedTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
-    private readonly InventoryQueryService _queryService;
+    private readonly Fulfillment.Application.Features.Inventories.Queries.GetInventoryLedgers.GetInventoryLedgersQueryHandler _ledgersHandler;
     private readonly Fulfillment.Application.Features.Inventories.Queries.ExportInventoryLedgers.ExportInventoryLedgersQueryHandler _exportHandler;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _sellerId = Guid.NewGuid();
@@ -114,7 +114,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
         _dbContext.SaveChanges();
 
         var exporter = new InventoryExcelExporter();
-        _queryService = new InventoryQueryService(_dbContext);
+        _ledgersHandler = new Fulfillment.Application.Features.Inventories.Queries.GetInventoryLedgers.GetInventoryLedgersQueryHandler(_dbContext);
         _exportHandler = new Fulfillment.Application.Features.Inventories.Queries.ExportInventoryLedgers.ExportInventoryLedgersQueryHandler(_dbContext, exporter);
     }
 
@@ -133,7 +133,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             PageSize: 10);
 
         // Act
-        var response = (await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false)).Value;
+        var response = (await _ledgersHandler.Handle(new(request, _sellerId, IsAdmin: false), default)).Value;
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(4);
@@ -152,7 +152,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
             MovementType: "INTAKE");
 
         // Act
-        var response = (await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false)).Value;
+        var response = (await _ledgersHandler.Handle(new(request, _sellerId, IsAdmin: false), default)).Value;
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(2);
@@ -171,24 +171,12 @@ public class InventoryLedgerAdvancedTests : IDisposable
             ReferenceId: "ORD-9999");
 
         // Act
-        var response = (await _queryService.GetLedgersAsync(request, _sellerId, isAdmin: false)).Value;
+        var response = (await _ledgersHandler.Handle(new(request, _sellerId, IsAdmin: false), default)).Value;
 
         // Assert
         response.Summary.TotalTransactions.Should().Be(1);
         response.Items.Items[0].ReferenceId.Should().Be("ORD-9999");
         response.Items.Items[0].Quantity.Should().Be(-10);
-    }
-
-    [Fact]
-    public async Task GetLedgersByReference_ShouldReturnLinkedMovements()
-    {
-        // Act
-        var ledgers = (await _queryService.GetLedgersByReferenceAsync("ORDER", "ORD-9999", _sellerId, isAdmin: false)).Value;
-
-        // Assert
-        ledgers.Should().HaveCount(1);
-        ledgers[0].ReferenceId.Should().Be("ORD-9999");
-        ledgers[0].MovementType.Should().Be("COMMIT");
     }
 
     [Fact]

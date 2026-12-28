@@ -26,9 +26,6 @@ public static class DependencyInjection
         services.AddScoped<IShipmentQueryService, ShipmentQueryService>();
         services.AddScoped<Fulfillment.Application.Services.Audit.IAuditSyncSourceService, Fulfillment.Application.Services.Audit.AuditSyncSourceService>();
         services.AddScoped<DeliveryNotificationOutbox>();
-        services.AddScoped<IInventoryStockService, InventoryStockService>();
-        services.AddScoped<IInventoryReservationService, InventoryReservationService>();
-        services.AddScoped<IInventoryQueryService, InventoryQueryService>();
         return services;
     }
 }

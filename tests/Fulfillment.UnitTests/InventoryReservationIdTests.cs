@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
+using Fulfillment.Application.Features.Inventories.Commands.CreateReservation;
 using Fulfillment.Application.Services.Inventory;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Persistence;
@@ -47,13 +48,12 @@ public class InventoryReservationIdTests
         db.InventoryItems.Add(InventoryItem.Create(skuId, warehouseId, 10));
         await db.SaveChangesAsync();
 
-        var service = new InventoryReservationService(db);
         var request = new CreateReservationRequest(
             ReferenceId: "ORD-ID-RESERVE",
             Items: new List<ReserveInventoryItemRequest> { new(skuId, 3) },
             HoldMinutes: 15);
 
-        await service.CreateReservationAsync(request);
+        await new CreateReservationCommandHandler(db).Handle(new(request), default);
 
         var reservation = await db.InventoryReservations.Include(r => r.ReservationItems).SingleAsync();
         reservation.Id.Should().NotBe(Guid.Empty);

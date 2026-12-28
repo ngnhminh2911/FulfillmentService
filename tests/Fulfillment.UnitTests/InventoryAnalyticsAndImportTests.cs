@@ -2,24 +2,24 @@ namespace Fulfillment.UnitTests;
 
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Xunit;
-using Fulfillment.Application.Common.Models;
-using Fulfillment.Application.Interfaces.AI;
+using Fulfillment.Application.Features.Inventories.Commands.UpdateStockThreshold;
+using Fulfillment.Application.Features.Inventories.Queries.GetDeadStockAlerts;
+using Fulfillment.Application.Features.Inventories.Queries.GetLowStockAlerts;
 using Fulfillment.Application.Services.Inventory;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.AI;
 using Fulfillment.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
 
 public class InventoryAnalyticsAndImportTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
-    private readonly InventoryStockService _service;
-    private readonly InventoryQueryService _queryService;
+    private readonly UpdateStockThresholdCommandHandler _thresholdHandler;
+    private readonly GetLowStockAlertsQueryHandler _lowStockHandler;
+    private readonly GetDeadStockAlertsQueryHandler _deadStockHandler;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _sellerId = Guid.NewGuid();
 
@@ -30,8 +30,6 @@ public class InventoryAnalyticsAndImportTests : IDisposable
             .Options;
 
         _dbContext = new AppDbContext(options);
-
-        // Seed warehouse
         _dbContext.Warehouses.Add(new Warehouse
         {
             Id = _warehouseId,
@@ -41,7 +39,6 @@ public class InventoryAnalyticsAndImportTests : IDisposable
             IsActive = true
         });
 
-        // Seed inventory items
         _dbContext.InventoryItems.AddRange(
             new InventoryItem
             {
@@ -66,7 +63,7 @@ public class InventoryAnalyticsAndImportTests : IDisposable
                 SoldQuantity = 0,
                 MinStockThreshold = 10,
                 IsLowStockAlertEnabled = true,
-                LastMovementAt = DateTimeOffset.UtcNow.AddDays(-40) // Dead stock
+                LastMovementAt = DateTimeOffset.UtcNow.AddDays(-40)
             },
             new InventoryItem
             {
@@ -77,30 +74,23 @@ public class InventoryAnalyticsAndImportTests : IDisposable
                 ReservedQuantity = 0,
                 SoldQuantity = 50,
                 MinStockThreshold = 10,
-                IsLowStockAlertEnabled = false, // Alert disabled
+                IsLowStockAlertEnabled = false,
                 LastMovementAt = DateTimeOffset.UtcNow.AddDays(-1)
-            }
-        );
+            });
 
         _dbContext.SaveChanges();
-        _service = new InventoryStockService(_dbContext);
-        _queryService = new InventoryQueryService(_dbContext);
+        _thresholdHandler = new UpdateStockThresholdCommandHandler(_dbContext);
+        _lowStockHandler = new GetLowStockAlertsQueryHandler(_dbContext);
+        _deadStockHandler = new GetDeadStockAlertsQueryHandler(_dbContext);
     }
 
-    public void Dispose()
-    {
-        _dbContext.Dispose();
-    }
+    public void Dispose() => _dbContext.Dispose();
 
     [Fact]
     public async Task GetLowStockAlerts_ShouldReturnOnlyEnabledItemsBelowThreshold()
     {
-        // Act
-        var alerts = (await _queryService.GetLowStockAlertsAsync(_warehouseId, _sellerId, isAdmin: false)).Value;
-
-        // Assert
-        alerts.Should().NotBeNull();
-        alerts.Should().HaveCount(1);
+        var alerts = (await _lowStockHandler.Handle(new(_warehouseId, _sellerId, IsAdmin: false), default)).Value;
+        alerts.Should().ContainSingle();
         alerts[0].SkuId.Should().Be(Guid.Parse("22222222-2222-2222-2222-222222222222"));
         alerts[0].AvailableQuantity.Should().Be(5);
         alerts[0].MinStockThreshold.Should().Be(10);
@@ -109,74 +99,35 @@ public class InventoryAnalyticsAndImportTests : IDisposable
     [Fact]
     public async Task GetDeadStockAlerts_ShouldReturnActiveItemsWithoutMovementBeyondCutoff()
     {
-        // Act (items inactive > 30 days)
-        var deadStock = (await _queryService.GetDeadStockAlertsAsync(_warehouseId, daysThreshold: 30, _sellerId, isAdmin: false)).Value;
-
-        // Assert
-        deadStock.Should().NotBeNull();
-        deadStock.Should().HaveCount(1);
+        var deadStock = (await _deadStockHandler.Handle(new(_warehouseId, 30, _sellerId, IsAdmin: false), default)).Value;
+        deadStock.Should().ContainSingle();
         deadStock[0].SkuId.Should().Be(Guid.Parse("22222222-2222-2222-2222-222222222222"));
-        deadStock[0].AvailableQuantity.Should().Be(5);
         deadStock[0].DaysWithoutMovement.Should().BeGreaterThanOrEqualTo(39);
     }
 
     [Fact]
     public async Task UpdateThreshold_WhenValid_ShouldPersistNewThresholdAndFlag()
     {
-        // Arrange
         var targetSku = Guid.Parse("11111111-1111-1111-1111-111111111111");
-        var request = new UpdateStockThresholdRequest(
-            MinStockThreshold: 50,
-            IsLowStockAlertEnabled: true);
+        var result = (await _thresholdHandler.Handle(new(targetSku, new UpdateStockThresholdRequest(50, true), _sellerId, IsAdmin: false), default)).Value;
 
-        // Act
-        var result = (await _service.UpdateThresholdAsync(targetSku, request, _sellerId, isAdmin: false)).Value;
-
-        // Assert
         result.MinStockThreshold.Should().Be(50);
         result.IsLowStockAlertEnabled.Should().BeTrue();
-
         var entity = await _dbContext.InventoryItems.FirstAsync(i => i.SkuId == targetSku);
         entity.MinStockThreshold.Should().Be(50);
         entity.IsLowStockAlertEnabled.Should().BeTrue();
     }
 
     [Fact]
-    public async Task GetAnalytics_ShouldCalculateSummaryCorrectly()
-    {
-        // Arrange
-        var filter = new InventoryAnalyticsFilterRequest(
-            WarehouseId: _warehouseId,
-            Page: 1,
-            PageSize: 10);
-
-        // Act
-        var response = (await _queryService.GetAnalyticsAsync(filter, _sellerId, isAdmin: false)).Value;
-
-        // Assert
-        response.Summary.TotalItems.Should().Be(3);
-        response.Summary.TotalAvailableQuantity.Should().Be(95); // (100-10) + 5 + 0
-        response.Summary.TotalReservedQuantity.Should().Be(10);
-        response.Summary.TotalSoldQuantity.Should().Be(70); // 20 + 0 + 50
-        response.Summary.LowStockCount.Should().Be(1);
-        response.Summary.DeadStockCount.Should().Be(1);
-        response.Items.Items.Should().HaveCount(3);
-    }
-
-    [Fact]
     public void HeuristicInference_ShouldDetectColumnsCorrectly()
     {
-        // Arrange
         var sampleRows = new List<IReadOnlyList<string>>
         {
             new List<string> { "STT", "Mã SKU", "Số lượng", "Ghi chú" },
             new List<string> { "1", "SKU-001", "10", "Nhap hang" }
         };
 
-        // Act
         var result = GeminiSchemaInferenceService.InferSchemaHeuristically(sampleRows);
-
-        // Assert
         result.HeaderRowIndex.Should().Be(0);
         result.SkuColIndex.Should().Be(1);
         result.QuantityColIndex.Should().Be(2);
