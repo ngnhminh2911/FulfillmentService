@@ -268,7 +268,7 @@ public class ShipmentServiceTests
 
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
 
         var subOrderId = Guid.NewGuid();
         var request = new CreateShipmentRequest(
@@ -282,7 +282,7 @@ public class ShipmentServiceTests
             ToWardCode: "20101",
             WeightInGrams: 500);
 
-        var rejected = await service.CreateShipmentAsync(request);
+        var rejected = await service.Handle(new(request), default);
         rejected.IsFailure.Should().BeTrue();
         rejected.Error.Code.Should().Be("SELLER_WAREHOUSE_PHONE_INVALID");
         rejected.Error.StatusCode.Should().Be(422);
@@ -292,7 +292,7 @@ public class ShipmentServiceTests
         await db.SaveChangesAsync();
 
         // Act
-        var responseResult = await service.CreateShipmentAsync(request);
+        var responseResult = await service.Handle(new(request), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -337,7 +337,7 @@ public class ShipmentServiceTests
 
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
 
         var subOrderId = Guid.NewGuid();
         var request = new CreateShipmentRequest(
@@ -352,10 +352,10 @@ public class ShipmentServiceTests
             WeightInGrams: 500);
 
         // First call
-        var firstResponse = await service.CreateShipmentAsync(request);
+        var firstResponse = await service.Handle(new(request), default);
 
         // Second call with same subOrderId
-        var secondResponse = await service.CreateShipmentAsync(request);
+        var secondResponse = await service.Handle(new(request), default);
 
         // Assert
         firstResponse.IsSuccess.Should().BeTrue();
@@ -406,7 +406,7 @@ public class ShipmentServiceTests
                 LabelUrl: "https://labels.ghn.vn/GHN_EXISTING_999.pdf")
         };
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
 
         var subOrderId = Guid.NewGuid();
         var request = new CreateShipmentRequest(
@@ -421,7 +421,7 @@ public class ShipmentServiceTests
             WeightInGrams: 500);
 
         // Act
-        var responseResult = await service.CreateShipmentAsync(request);
+        var responseResult = await service.Handle(new(request), default);
 
         // Assert
         fakeCarrier.CreateCalls.Should().Be(0);
@@ -459,7 +459,7 @@ public class ShipmentServiceTests
         db.Carriers.Add(simCarrier);
         await db.SaveChangesAsync();
 
-        var service = new ShipmentService(db, new FakeCarrierResolver(new Fulfillment.Infrastructure.Carriers.Simulator.SimulatorGateway()));
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, new FakeCarrierResolver(new Fulfillment.Infrastructure.Carriers.Simulator.SimulatorGateway()));
 
         var sellerWithoutWarehouse = Guid.NewGuid();
         var subOrderId = Guid.NewGuid();
@@ -476,7 +476,7 @@ public class ShipmentServiceTests
             CarrierCode: "SIMULATOR");
 
         // Act
-        var responseResult = await service.CreateShipmentAsync(request);
+        var responseResult = await service.Handle(new(request), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -495,7 +495,7 @@ public class ShipmentServiceTests
         using var db = CreateDbContext();
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
 
         var request = new CreateShipmentRequest(
             OrderId: Guid.NewGuid(),
@@ -509,7 +509,7 @@ public class ShipmentServiceTests
             WeightInGrams: 500);
 
         // Act & Assert
-        var result = await service.CreateShipmentAsync(request);
+        var result = await service.Handle(new(request), default);
         result.IsFailure.Should().BeTrue();
         result.Error.StatusCode.Should().Be(404);
         result.Error.Code.Should().Be("CARRIER_NOT_FOUND");

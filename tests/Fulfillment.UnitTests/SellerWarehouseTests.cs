@@ -59,7 +59,7 @@ public sealed class SellerWarehouseTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, ShipmentService Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
+    private static async Task<(AppDbContext Db, Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
     {
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.Carriers.Add(new Carrier { Id = Guid.NewGuid(), Code = "GHN", Name = "GHN", Priority = 1, IsActive = true });
@@ -67,7 +67,7 @@ public sealed class SellerWarehouseTests
         await db.SaveChangesAsync();
         var gateway = new RecordingGateway();
         var resolver = new Resolver(gateway);
-        return (db, new ShipmentService(db, resolver), new(db, resolver), gateway);
+        return (db, new(db, resolver), new(db, resolver), gateway);
     }
 
     private static Warehouse Warehouse(Guid? sellerId, string name, int district = 1442, bool active = true) => new()
@@ -111,7 +111,7 @@ public sealed class SellerWarehouseTests
         var (db, service, _, gateway) = await SetUpAsync(Warehouse(other, "Other shop"), Warehouse(seller, "My shop"));
         using var _ = db;
 
-        await service.CreateShipmentAsync(Create(seller));
+        await service.Handle(new(Create(seller)), default);
 
         gateway.Created.Should().Be(1);
         var shipment = await db.Shipments.Include(s => s.Warehouse).SingleAsync();
@@ -124,7 +124,7 @@ public sealed class SellerWarehouseTests
         var (db, service, _, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
-        var result = await service.CreateShipmentAsync(Create(Guid.NewGuid()));
+        var result = await service.Handle(new(Create(Guid.NewGuid())), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
@@ -139,7 +139,7 @@ public sealed class SellerWarehouseTests
         var (db, service, _, gateway) = await SetUpAsync(Warehouse(seller, "Closed shop", active: false), Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
-        var result = await service.CreateShipmentAsync(Create(seller));
+        var result = await service.Handle(new(Create(seller)), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
@@ -152,7 +152,7 @@ public sealed class SellerWarehouseTests
         var (db, service, _, gateway) = await SetUpAsync(Warehouse(null, "Shared leftover"));
         using var _ = db;
 
-        var result = await service.CreateShipmentAsync(Create(Guid.NewGuid()));
+        var result = await service.Handle(new(Create(Guid.NewGuid())), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");

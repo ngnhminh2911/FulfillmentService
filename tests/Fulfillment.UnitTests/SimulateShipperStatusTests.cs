@@ -151,7 +151,7 @@ public class SimulateShipperStatusTests
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
         var notif = new FakeNotificationClient();
 
-        var service = new ShipmentSimulationService(db, outbox: outbox, notificationClient: notif);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db, outbox: outbox, notificationClient: notif);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -161,7 +161,7 @@ public class SimulateShipperStatusTests
             ShipperPhone: "0987654321");
 
         // Act
-        var responseResult = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.Handle(new(request, null), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -196,7 +196,7 @@ public class SimulateShipperStatusTests
         var commerce = new FakeCommerceWebhookClient();
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
 
-        var service = new ShipmentSimulationService(db, outbox: outbox);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db, outbox: outbox);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -205,7 +205,7 @@ public class SimulateShipperStatusTests
             PodUrl: "https://cdn.example.com/pod.jpg");
 
         // Act
-        var responseResult = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.Handle(new(request, null), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -230,7 +230,7 @@ public class SimulateShipperStatusTests
         var commerce = new FakeCommerceWebhookClient();
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
 
-        var service = new ShipmentSimulationService(db, outbox: outbox);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db, outbox: outbox);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -239,7 +239,7 @@ public class SimulateShipperStatusTests
             Reason: "Buyer could not be reached via telephone");
 
         // Act
-        var responseResult = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.Handle(new(request, null), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -260,7 +260,7 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_004";
         await SeedShipmentAsync(db, tracking, ShipmentStatus.Delivered);
 
-        var service = new ShipmentSimulationService(db);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -268,7 +268,7 @@ public class SimulateShipperStatusTests
             Force: false);
 
         // Act & Assert
-        var result = await service.SimulateShipperStatusAsync(request);
+        var result = await service.Handle(new(request, null), default);
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("INVALID_STATUS_TRANSITION");
     }
@@ -281,7 +281,7 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_005";
         await SeedShipmentAsync(db, tracking, ShipmentStatus.Delivered);
 
-        var service = new ShipmentSimulationService(db);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -289,7 +289,7 @@ public class SimulateShipperStatusTests
             Force: true);
 
         // Act
-        var responseResult = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.Handle(new(request, null), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -303,14 +303,14 @@ public class SimulateShipperStatusTests
     {
         // Arrange
         using var db = CreateDbContext();
-        var service = new ShipmentSimulationService(db);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: "NON_EXISTENT_TRACKING",
             Status: "delivered");
 
         // Act & Assert
-        var result = await service.SimulateShipperStatusAsync(request);
+        var result = await service.Handle(new(request, null), default);
         result.IsFailure.Should().BeTrue();
         result.Error.StatusCode.Should().Be(404);
         result.Error.Code.Should().Be("SHIPMENT_NOT_FOUND");
@@ -324,14 +324,14 @@ public class SimulateShipperStatusTests
         var tracking = "GHN_SIM_006";
         await SeedShipmentAsync(db, tracking, ShipmentStatus.ReadyToPick);
 
-        var service = new ShipmentSimulationService(db);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
             Status: "some_weird_unknown_status");
 
         // Act & Assert
-        var result = await service.SimulateShipperStatusAsync(request);
+        var result = await service.Handle(new(request, null), default);
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("VAL_INVALID_STATUS");
     }
@@ -345,21 +345,22 @@ public class SimulateShipperStatusTests
         shipment.SubOrderNo = "SUB-20261127-ABC123";
         await db.SaveChangesAsync();
 
-        var service = new ShipmentSimulationService(db, outbox: new DeliveryNotificationOutbox(db, new FakeCommerceWebhookClient(), new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>()));
-        var queryService = new ShipmentQueryService(db);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db, outbox: new DeliveryNotificationOutbox(db, new FakeCommerceWebhookClient(), new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>()));
+        var queryService = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumber.GetShipmentByTrackingNumberQueryHandler(db);
+        var listHandler = new Fulfillment.Application.Features.Shipments.Queries.ListShipments.ListShipmentsQueryHandler(db);
 
-        var foundBySubNo = await queryService.GetByTrackingNumberAsync("sub-20261127-abc123", isAdminOrStaff: true);
+        var foundBySubNo = await queryService.Handle(new("sub-20261127-abc123", Guid.Empty, IsAdminOrStaff: true), default);
         foundBySubNo.IsSuccess.Should().BeTrue();
         foundBySubNo.Value.SubOrderNo.Should().Be("SUB-20261127-ABC123");
         foundBySubNo.Value.TrackingNumber.Should().Be(tracking);
 
-        var listResult = await queryService.ListShipmentsAsync(new ShipmentFilterRequest(Search: "ABC123"), Guid.NewGuid(), isAdmin: true);
+        var listResult = await listHandler.Handle(new(new ShipmentFilterRequest(Search: "ABC123"), Guid.NewGuid(), IsAdminOrStaff: true), default);
         listResult.IsSuccess.Should().BeTrue();
         listResult.Value.Items.Should().ContainSingle(s => s.Id == shipment.Id && s.SubOrderNo == "SUB-20261127-ABC123");
 
-        var simResult = await service.SimulateShipperStatusAsync(new SimulateShipperStatusRequest(
+        var simResult = await service.Handle(new(new SimulateShipperStatusRequest(
             TrackingNumber: "SUB-20261127-ABC123",
-            Status: "picked"));
+            Status: "picked"), null), default);
 
         simResult.IsSuccess.Should().BeTrue();
         simResult.Value.IsSuccess.Should().BeTrue();
@@ -376,7 +377,7 @@ public class SimulateShipperStatusTests
 
         var commerce = new FakeCommerceWebhookClient();
         var outbox = new DeliveryNotificationOutbox(db, commerce, new Microsoft.Extensions.Logging.Abstractions.NullLogger<DeliveryNotificationOutbox>());
-        var service = new ShipmentSimulationService(db, outbox: outbox);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db, outbox: outbox);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -386,7 +387,7 @@ public class SimulateShipperStatusTests
             Force: false);
 
         // Act
-        var responseResult = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.Handle(new(request, null), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -409,7 +410,7 @@ public class SimulateShipperStatusTests
         await SeedShipmentAsync(db, tracking, ShipmentStatus.ReadyToPick);
 
         var fakeCarrier = new FakeCarrierGateway();
-        var service = new ShipmentSimulationService(db);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SimulateShipperStatus.SimulateShipperStatusCommandHandler(db);
 
         var request = new SimulateShipperStatusRequest(
             TrackingNumber: tracking,
@@ -417,7 +418,7 @@ public class SimulateShipperStatusTests
             Description: "Admin cancelled simulation");
 
         // Act
-        var responseResult = await service.SimulateShipperStatusAsync(request);
+        var responseResult = await service.Handle(new(request, null), default);
 
         // Assert
         responseResult.IsSuccess.Should().BeTrue();
@@ -443,10 +444,10 @@ public class SimulateShipperStatusTests
             ReportedRawStatus = "ready_to_pick"
         };
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShipmentService(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.SyncShipmentStatus.SyncShipmentStatusCommandHandler(db, resolver);
 
         // Act: SyncStatus should respect forward-only lifecycle and not downgrade Delivered to ReadyToPick.
-        var dtoResult = await service.SyncStatusAsync(shipment.Id, isAdminOrStaff: true);
+        var dtoResult = await service.Handle(new(shipment.Id, Guid.Empty, IsAdminOrStaff: true), default);
 
         // Assert
         dtoResult.IsSuccess.Should().BeTrue();

@@ -136,7 +136,7 @@ public sealed class WarehouseAddressVerificationTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, ShipmentService Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, Gateway Gateway, Guid Seller)> ShipperAsync(int provinceId, int districtId, string ward)
+    private static async Task<(AppDbContext Db, Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, Gateway Gateway, Guid Seller)> ShipperAsync(int provinceId, int districtId, string ward)
     {
         var db = NewDb();
         var seller = Guid.NewGuid();
@@ -145,7 +145,7 @@ public sealed class WarehouseAddressVerificationTests
         await db.SaveChangesAsync();
         var gateway = new Gateway();
         var resolver = new Resolver(gateway);
-        return (db, new ShipmentService(db, resolver), new(db, resolver), gateway, seller);
+        return (db, new(db, resolver), new(db, resolver), gateway, seller);
     }
 
     [Fact]

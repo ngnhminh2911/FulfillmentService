@@ -20,10 +20,6 @@ public static class DependencyInjection
             cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
         });
 
-        services.AddScoped<IShipmentService, ShipmentService>();
-        services.AddScoped<IShipmentReturnService, ShipmentReturnService>();
-        services.AddScoped<IShipmentSimulationService, ShipmentSimulationService>();
-        services.AddScoped<IShipmentQueryService, ShipmentQueryService>();
         services.AddScoped<Fulfillment.Application.Services.Audit.IAuditSyncSourceService, Fulfillment.Application.Services.Audit.AuditSyncSourceService>();
         services.AddScoped<DeliveryNotificationOutbox>();
         return services;

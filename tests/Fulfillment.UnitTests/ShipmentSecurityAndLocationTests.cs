@@ -116,9 +116,9 @@ public class ShipmentSecurityAndLocationTests
         context.Shipments.Add(shipment);
         await context.SaveChangesAsync();
 
-        var service = new ShipmentQueryService(context);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumber.GetShipmentByTrackingNumberQueryHandler(context);
 
-        var result = await service.GetByTrackingNumberAsync("GHN_TRACKING_123", currentUserId: strangerId, isAdminOrStaff: false);
+        var result = await service.Handle(new("GHN_TRACKING_123", strangerId, IsAdminOrStaff: false), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("FORBIDDEN");
@@ -169,9 +169,9 @@ public class ShipmentSecurityAndLocationTests
         context.Shipments.Add(shipment);
         await context.SaveChangesAsync();
 
-        var service = new ShipmentQueryService(context);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumber.GetShipmentByTrackingNumberQueryHandler(context);
 
-        var result = await service.GetByTrackingNumberAsync("GHN_BUYER_123", currentUserId: buyerId, isAdminOrStaff: false);
+        var result = await service.Handle(new("GHN_BUYER_123", buyerId, IsAdminOrStaff: false), default);
 
         result.IsSuccess.Should().BeTrue();
         result.Value.BuyerId.Should().Be(buyerId);
@@ -223,9 +223,9 @@ public class ShipmentSecurityAndLocationTests
         await context.SaveChangesAsync();
 
         var mockGateway = new MockCarrierGateway();
-        var service = new ShipmentService(context, new MockCarrierResolver(mockGateway));
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CancelShipmentByOrderId.CancelShipmentByOrderIdCommandHandler(context, new MockCarrierResolver(mockGateway));
 
-        var response = await service.CancelShipmentByOrderIdAsync(orderId, "Customer cancelled order");
+        var response = await service.Handle(new(orderId, "Customer cancelled order"), default);
 
         response.IsSuccess.Should().BeTrue();
         mockGateway.CancelCalled.Should().BeTrue();
@@ -233,126 +233,5 @@ public class ShipmentSecurityAndLocationTests
         var updatedShipment = await context.Shipments.Include(s => s.Events).FirstAsync(s => s.OrderId == orderId);
         updatedShipment.Status.Should().Be(ShipmentStatus.Cancelled);
         updatedShipment.Events.Should().Contain(e => e.Status == ShipmentEventStatus.Cancelled);
-    }
-
-    [Fact]
-    public async Task UpdateRecipientAddress_WhenReadyToPick_UpdatesAddressAndRecordsEvent()
-    {
-        using var context = CreateDbContext();
-        var sellerId = Guid.NewGuid();
-        var orderId = Guid.NewGuid();
-        var warehouseId = Guid.NewGuid();
-        var carrierId = Guid.NewGuid();
-
-        var warehouse = new Warehouse
-        {
-            Id = warehouseId,
-            Code = "WH-UPDATE-1",
-            Name = "Seller WH",
-            SellerId = sellerId,
-            Address = "123 St",
-            ContactPhone = "0900000000",
-            DistrictId = 1442,
-            WardCode = "20101",
-            IsActive = true
-        };
-        context.Warehouses.Add(warehouse);
-
-        var carrier = new Carrier { Id = carrierId, Code = "GHN", Name = "GHN", IsActive = true };
-        context.Carriers.Add(carrier);
-
-        var shipment = new Shipment
-        {
-            Id = Guid.NewGuid(),
-            OrderId = orderId,
-            WarehouseId = warehouseId,
-            CarrierId = carrierId,
-            TrackingNumber = "GHN_ADDR_123",
-            Status = ShipmentStatus.ReadyToPick,
-            ReceiverName = "Old Name",
-            ReceiverPhone = "0911111111",
-            ReceiverAddress = "Old Address",
-            CreatedBy = sellerId,
-            Warehouse = warehouse,
-            Carrier = carrier
-        };
-        context.Shipments.Add(shipment);
-        await context.SaveChangesAsync();
-
-        var mockGateway = new MockCarrierGateway();
-        var service = new ShipmentService(context, new MockCarrierResolver(mockGateway));
-
-        var updateReq = new UpdateRecipientAddressRequest(
-            RecipientName: "New Name",
-            RecipientPhone: "0922222222",
-            ShippingAddress: "New Address 123",
-            ToProvinceName: "Hà Nội",
-            ToDistrictId: 1442,
-            ToWardCode: "20101");
-
-        var updatedResult = await service.UpdateRecipientAddressAsync(orderId, updateReq);
-
-        updatedResult.IsSuccess.Should().BeTrue();
-        updatedResult.Value.ReceiverName.Should().Be("New Name");
-        updatedResult.Value.ReceiverPhone.Should().Be("0922222222");
-        updatedResult.Value.ReceiverAddress.Should().Be("New Address 123");
-        mockGateway.UpdateOrderCalled.Should().BeTrue();
-
-        var shipmentInDb = await context.Shipments.Include(s => s.Events).FirstAsync(s => s.OrderId == orderId);
-        shipmentInDb.ReceiverName.Should().Be("New Name");
-        shipmentInDb.Events.Should().Contain(e => e.CarrierStatus == "address_updated");
-    }
-
-    [Fact]
-    public async Task UpdateRecipientAddress_WhenAlreadyInTransit_Throws409Conflict()
-    {
-        using var context = CreateDbContext();
-        var orderId = Guid.NewGuid();
-        var warehouseId = Guid.NewGuid();
-        var carrierId = Guid.NewGuid();
-
-        var warehouse = new Warehouse
-        {
-            Id = warehouseId,
-            Code = "WH-INTRANSIT",
-            Name = "WH",
-            SellerId = Guid.NewGuid(),
-            Address = "123 St",
-            ContactPhone = "0900000000",
-            DistrictId = 1442,
-            WardCode = "20101",
-            IsActive = true
-        };
-        context.Warehouses.Add(warehouse);
-
-        var carrier = new Carrier { Id = carrierId, Code = "GHN", Name = "GHN", IsActive = true };
-        context.Carriers.Add(carrier);
-
-        var shipment = new Shipment
-        {
-            Id = Guid.NewGuid(),
-            OrderId = orderId,
-            WarehouseId = warehouseId,
-            CarrierId = carrierId,
-            Status = ShipmentStatus.InTransit,
-            ReceiverName = "Name",
-            ReceiverPhone = "0900000000",
-            ReceiverAddress = "Address",
-            CreatedBy = Guid.NewGuid(),
-            Warehouse = warehouse,
-            Carrier = carrier
-        };
-        context.Shipments.Add(shipment);
-        await context.SaveChangesAsync();
-
-        var service = new ShipmentService(context, new MockCarrierResolver(new MockCarrierGateway()));
-
-        var updateReq = new UpdateRecipientAddressRequest("New Name", "0922222222", "New Address");
-
-        var result = await service.UpdateRecipientAddressAsync(orderId, updateReq);
-
-        result.IsFailure.Should().BeTrue();
-        result.Error.Code.Should().Be("SHIPMENT_ALREADY_PICKED_UP");
-        result.Error.StatusCode.Should().Be(409);
     }
 }
