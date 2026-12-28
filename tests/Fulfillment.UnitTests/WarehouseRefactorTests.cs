@@ -66,9 +66,9 @@ public sealed class WarehouseRefactorTests
         db.Warehouses.Add(warehouse);
         await db.SaveChangesAsync();
 
-        var service = new WarehouseService(db, new AcceptingLocations());
+        var handler = new Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouse.UpdateWarehouseCommandHandler(db, new AcceptingLocations());
 
-        var updateRes = await service.UpdateAsync(warehouse.Id, new UpdateWarehouseRequest("Hack"), stranger);
+        var updateRes = await handler.Handle(new(warehouse.Id, new UpdateWarehouseRequest("Hack"), stranger, IsAdmin: false), default);
         updateRes.IsFailure.Should().BeTrue();
         updateRes.Error.StatusCode.Should().Be(403);
         updateRes.Error.Code.Should().Be("FORBIDDEN");

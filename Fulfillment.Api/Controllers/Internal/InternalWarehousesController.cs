@@ -3,41 +3,37 @@ namespace Fulfillment.Api.Controllers.Internal;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using Fulfillment.Api.Extensions;
+using Fulfillment.Application.Features.Warehouses.Commands.DeleteWarehouseBySellerId;
+using Fulfillment.Application.Features.Warehouses.Commands.InitializeWarehouse;
+using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouseBySellerId;
 using Fulfillment.Application.Services.Warehouse;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
 [Route("api/v1/internal/warehouses")]
-public sealed class InternalWarehousesController : ControllerBase
+public sealed class InternalWarehousesController(IMediator mediator) : ControllerBase
 {
-    private readonly IWarehouseService _warehouseService;
-
-    public InternalWarehousesController(IWarehouseService warehouseService)
-    {
-        _warehouseService = warehouseService;
-    }
-
     [HttpPost]
     public async Task<IActionResult> CreateInternal(
         [FromBody] InternalCreateWarehouseRequest request,
         CancellationToken cancellationToken)
-        => (await _warehouseService.CreateInternalAsync(request, cancellationToken)).ToCreatedResult(this);
+        => (await mediator.Send(new InitializeWarehouseCommand(request), cancellationToken)).ToCreatedResult(this);
 
     [HttpPut("seller/{sellerId:guid}")]
     public async Task<IActionResult> UpdateBySellerId(
         [FromRoute] Guid sellerId,
         [FromBody] InternalUpdateSellerWarehouseRequest request,
         CancellationToken cancellationToken)
-        => (await _warehouseService.UpdateBySellerIdAsync(sellerId, request, cancellationToken)).ToActionResult(this);
+        => (await mediator.Send(new UpdateWarehouseBySellerIdCommand(sellerId, request), cancellationToken)).ToActionResult(this);
 
     [HttpDelete("seller/{sellerId:guid}")]
     public async Task<IActionResult> DeleteBySellerId(
         [FromRoute] Guid sellerId,
         CancellationToken cancellationToken)
     {
-        await _warehouseService.DeleteBySellerIdAsync(sellerId, cancellationToken);
+        await mediator.Send(new DeleteWarehouseBySellerIdCommand(sellerId), cancellationToken);
         return NoContent();
     }
 }
-

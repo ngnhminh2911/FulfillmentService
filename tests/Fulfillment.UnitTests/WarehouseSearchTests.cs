@@ -3,7 +3,7 @@ namespace Fulfillment.UnitTests;
 using System;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Fulfillment.Application.Services.Warehouse;
+using Fulfillment.Application.Features.Warehouses.Queries.SearchWarehouses;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -56,10 +56,10 @@ public class WarehouseSearchTests
 
         await db.SaveChangesAsync();
 
-        var service = new WarehouseQueryService(db);
+        var handler = new SearchWarehousesQueryHandler(db);
 
         // Act: isActive is null -> returns all warehouses across all statuses
-        var result = await service.SearchWarehousesAsync(1, 10);
+        var result = await handler.Handle(new SearchWarehousesQuery(1, 10), default);
 
         result.Items.Should().HaveCount(2);
         result.Pagination.TotalCount.Should().Be(2);
@@ -95,9 +95,9 @@ public class WarehouseSearchTests
 
         await db.SaveChangesAsync();
 
-        var service = new WarehouseQueryService(db);
+        var handler = new SearchWarehousesQueryHandler(db);
 
-        var result = await service.SearchWarehousesAsync(1, 10, provinceName: "chi minh");
+        var result = await handler.Handle(new SearchWarehousesQuery(1, 10, ProvinceName: "chi minh"), default);
 
         result.Items.Should().HaveCount(1);
         result.Items[0].Code.Should().Be("WH-HCM");
@@ -131,9 +131,9 @@ public class WarehouseSearchTests
 
         await db.SaveChangesAsync();
 
-        var service = new WarehouseQueryService(db);
+        var handler = new SearchWarehousesQueryHandler(db);
 
-        var result = await service.SearchWarehousesAsync(1, 10, keyword: "binh tan");
+        var result = await handler.Handle(new SearchWarehousesQuery(1, 10, Keyword: "binh tan"), default);
 
         result.Items.Should().HaveCount(1);
         result.Items[0].Code.Should().Be("WH-ALPHA");

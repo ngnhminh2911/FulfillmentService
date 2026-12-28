@@ -59,7 +59,7 @@ public sealed class SellerWarehouseTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, ShipmentService Service, ShippingQuoteService QuoteService, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
+    private static async Task<(AppDbContext Db, ShipmentService Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
     {
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.Carriers.Add(new Carrier { Id = Guid.NewGuid(), Code = "GHN", Name = "GHN", Priority = 1, IsActive = true });
@@ -67,7 +67,7 @@ public sealed class SellerWarehouseTests
         await db.SaveChangesAsync();
         var gateway = new RecordingGateway();
         var resolver = new Resolver(gateway);
-        return (db, new ShipmentService(db, resolver), new ShippingQuoteService(db, resolver), gateway);
+        return (db, new ShipmentService(db, resolver), new(db, resolver), gateway);
     }
 
     private static Warehouse Warehouse(Guid? sellerId, string name, int district = 1442, bool active = true) => new()
@@ -90,13 +90,13 @@ public sealed class SellerWarehouseTests
         var without = Guid.NewGuid();
         var (db, _, _, _) = await SetUpAsync(Warehouse(withWarehouse, "My shop"));
         using var _ = db;
-        var warehouses = new Fulfillment.Application.Services.Warehouse.WarehouseQueryService(db);
+        var handler = new Fulfillment.Application.Features.Warehouses.Queries.GetWarehouseBySellerId.GetWarehouseBySellerIdQueryHandler(db);
 
-        var found = await warehouses.GetBySellerIdAsync(withWarehouse);
+        var found = await handler.Handle(new(withWarehouse), CancellationToken.None);
         found.IsSuccess.Should().BeTrue();
         found.Value.Name.Should().Be("My shop");
 
-        var missing = await warehouses.GetBySellerIdAsync(without);
+        var missing = await handler.Handle(new(without), CancellationToken.None);
         missing.IsFailure.Should().BeTrue();
         missing.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
 
@@ -165,7 +165,7 @@ public sealed class SellerWarehouseTests
         var (db, _, quoteService, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop"));
         using var _ = db;
 
-        var result = await quoteService.CalculateShippingFeeAsync(Quote(Guid.NewGuid()));
+        var result = await quoteService.Handle(new(Quote(Guid.NewGuid())), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("WAREHOUSE_NOT_FOUND");
@@ -179,7 +179,7 @@ public sealed class SellerWarehouseTests
         var (db, _, quoteService, gateway) = await SetUpAsync(Warehouse(Guid.NewGuid(), "Other shop", district: 999), Warehouse(seller, "My shop", district: 1442));
         using var _ = db;
 
-        var quoteResult = await quoteService.CalculateShippingFeeAsync(Quote(seller));
+        var quoteResult = await quoteService.Handle(new(Quote(seller)), default);
 
         quoteResult.IsSuccess.Should().BeTrue();
         quoteResult.Value.Fee.Should().BeGreaterThan(0);
@@ -192,7 +192,7 @@ public sealed class SellerWarehouseTests
         var (db, _, quoteService, gateway) = await SetUpAsync();
         using var _ = db;
 
-        var quoteResult = await quoteService.CalculateShippingFeeAsync(Quote(Guid.NewGuid(), fromDistrict: 1442));
+        var quoteResult = await quoteService.Handle(new(Quote(Guid.NewGuid(), fromDistrict: 1442)), default);
 
         quoteResult.IsSuccess.Should().BeTrue();
         quoteResult.Value.Fee.Should().BeGreaterThan(0);

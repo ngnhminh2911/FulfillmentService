@@ -16,7 +16,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
 {
     private readonly AppDbContext _dbContext;
     private readonly InventoryQueryService _queryService;
-    private readonly InventoryExportService _exportService;
+    private readonly Fulfillment.Application.Features.Inventories.Queries.ExportInventoryLedgers.ExportInventoryLedgersQueryHandler _exportHandler;
     private readonly Guid _warehouseId = Guid.NewGuid();
     private readonly Guid _sellerId = Guid.NewGuid();
     private readonly Guid _sku1 = Guid.NewGuid();
@@ -115,7 +115,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
 
         var exporter = new InventoryExcelExporter();
         _queryService = new InventoryQueryService(_dbContext);
-        _exportService = new InventoryExportService(_dbContext, exporter);
+        _exportHandler = new Fulfillment.Application.Features.Inventories.Queries.ExportInventoryLedgers.ExportInventoryLedgersQueryHandler(_dbContext, exporter);
     }
 
     public void Dispose()
@@ -198,7 +198,7 @@ public class InventoryLedgerAdvancedTests : IDisposable
         var request = new InventoryLedgerFilterRequest(WarehouseId: _warehouseId);
 
         // Act
-        var excelBytes = (await _exportService.ExportLedgersExcelAsync(request, _sellerId, isAdmin: false)).Value;
+        var excelBytes = (await _exportHandler.Handle(new(request, _sellerId, IsAdmin: false), default)).Value;
 
         // Assert
         excelBytes.Should().NotBeNull();

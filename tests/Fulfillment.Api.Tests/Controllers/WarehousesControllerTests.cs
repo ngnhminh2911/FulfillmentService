@@ -125,9 +125,10 @@ public class WarehousesControllerTests : IClassFixture<FulfillmentWebApplication
     public async Task InternalCreate_ValidServiceKey_Returns201Created()
     {
         var sellerId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
         var request = new InternalCreateWarehouseRequest(
             SellerId: sellerId,
-            UserId: Guid.NewGuid(),
+            UserId: userId,
             ShopName: "Shop Auto Created",
             ContactName: "Tran Van C",
             ContactPhone: "0901234567",
@@ -145,7 +146,7 @@ public class WarehousesControllerTests : IClassFixture<FulfillmentWebApplication
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<InternalWarehouseResponse>();
         Assert.NotNull(result);
-        Assert.Equal(sellerId, result.SellerId);
+        Assert.Equal(userId, result.SellerId);
         Assert.Equal("ACTIVE", result.Status);
     }
 

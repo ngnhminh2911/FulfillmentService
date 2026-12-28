@@ -107,7 +107,7 @@ public class ShipmentServiceTests
 
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new ShippingQuoteService(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, resolver);
 
         var request = new ShopShippingQuoteRequest(
             SellerId: sellerId,
@@ -121,7 +121,7 @@ public class ShipmentServiceTests
             });
 
         // Act
-        var result = await service.CalculateShippingFeeAsync(request);
+        var result = await service.Handle(new(request), default);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -151,9 +151,9 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WithoutCarrierToken_FailsByDefault()
     {
         using var db = CreateDbContext();
-        var service = new ShippingQuoteService(db, new FakeCarrierResolver(new TokenlessCarrierGateway()));
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new TokenlessCarrierGateway()));
 
-        var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
+        var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), 500)), default);
 
         // Not the buyer's address: the carrier has no credentials here, so it is a 503 of its own.
         result.IsFailure.Should().BeTrue();
@@ -198,9 +198,9 @@ public class ShipmentServiceTests
             "notfound" => new CarrierNotFoundException("GHN"),
             _ => new CarrierIntegrationException("carrier said no", "GHN", carrierCode)
         };
-        var service = new ShippingQuoteService(db, new FakeCarrierResolver(new FailingCarrierGateway(failure)));
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new FailingCarrierGateway(failure)));
 
-        var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
+        var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), 500)), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be(expectedCode);
@@ -211,9 +211,9 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WhenTheCarrierTimesOut_IsNotLeftToTheGenericHandler()
     {
         using var db = CreateDbContext();
-        var service = new ShippingQuoteService(db, new FakeCarrierResolver(new FailingCarrierGateway(new CarrierTimeoutException("slow", "GHN"))));
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new FailingCarrierGateway(new CarrierTimeoutException("slow", "GHN"))));
 
-        var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), 500));
+        var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), 500)), default);
 
         // It used to escape as a CarrierTimeoutException (504 from the middleware) because only CarrierIntegrationException was caught.
         result.IsFailure.Should().BeTrue();
@@ -227,10 +227,10 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WithoutCarrierToken_GivesMarkedEstimateOnlyWhenEnabled(int weight, int expectedFee)
     {
         using var db = CreateDbContext();
-        var service = new ShippingQuoteService(
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(
             db, new FakeCarrierResolver(new TokenlessCarrierGateway()), estimateOptions: new ShippingEstimateOptions(Enabled: true));
 
-        var result = await service.CalculateShippingFeeAsync(QuoteRequest(Guid.NewGuid(), weight));
+        var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), weight)), default);
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Fee.Should().Be(expectedFee);

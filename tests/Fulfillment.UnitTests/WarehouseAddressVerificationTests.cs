@@ -4,14 +4,15 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
+using Fulfillment.Application.Features.Warehouses.Commands.InitializeWarehouse;
+using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouse;
+using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouseBySellerId;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Services.Shipping;
-using Fulfillment.Application.Exceptions;
 using Fulfillment.Application.Services.Shipment;
+using Fulfillment.Application.Services.Shipping;
 using Fulfillment.Application.Services.Warehouse;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Domain.Enums;
-using Fulfillment.Domain.Exceptions;
 using Fulfillment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -32,10 +33,10 @@ public sealed class WarehouseAddressVerificationTests
     {
         using var db = NewDb();
         var locations = new AcceptingLocations();
-        var service = new WarehouseService(db, locations);
+        var handler = new InitializeWarehouseCommandHandler(db, locations);
         var seller = Guid.NewGuid();
 
-        await service.CreateInternalAsync(Internal(seller));
+        await handler.Handle(new(Internal(seller)), default);
 
         var saved = await db.Warehouses.SingleAsync();
         saved.ProvinceId.Should().Be(202);
@@ -53,9 +54,9 @@ public sealed class WarehouseAddressVerificationTests
     public async Task An_empty_or_incomplete_chain_is_refused_and_nothing_is_saved(int province, int district, string ward)
     {
         using var db = NewDb();
-        var service = new WarehouseService(db, new AcceptingLocations());
+        var handler = new InitializeWarehouseCommandHandler(db, new AcceptingLocations());
 
-        var result = await service.CreateInternalAsync(Internal(Guid.NewGuid(), province, district, ward));
+        var result = await handler.Handle(new(Internal(Guid.NewGuid(), province, district, ward)), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("WAREHOUSE_ADDRESS_INCOMPLETE");
@@ -66,9 +67,9 @@ public sealed class WarehouseAddressVerificationTests
     public async Task A_chain_GHN_does_not_confirm_is_400_and_nothing_is_saved()
     {
         using var db = NewDb();
-        var service = new WarehouseService(db, new AcceptingLocations { Reject = true });
+        var handler = new InitializeWarehouseCommandHandler(db, new AcceptingLocations { Reject = true });
 
-        var result = await service.CreateInternalAsync(Internal(Guid.NewGuid()));
+        var result = await handler.Handle(new(Internal(Guid.NewGuid())), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("VAL_INVALID_LOCATION");
@@ -80,9 +81,9 @@ public sealed class WarehouseAddressVerificationTests
     public async Task With_no_trusted_GHN_source_the_address_is_503_and_nothing_is_saved()
     {
         using var db = NewDb();
-        var service = new WarehouseService(db, new AcceptingLocations { SourceDown = true });
+        var handler = new InitializeWarehouseCommandHandler(db, new AcceptingLocations { SourceDown = true });
 
-        var result = await service.CreateInternalAsync(Internal(Guid.NewGuid()));
+        var result = await handler.Handle(new(Internal(Guid.NewGuid())), default);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("LOCATION_SOURCE_UNAVAILABLE");
@@ -95,27 +96,25 @@ public sealed class WarehouseAddressVerificationTests
     {
         using var db = NewDb();
         var locations = new AcceptingLocations();
-        var service = new WarehouseService(db, locations);
+        var initHandler = new InitializeWarehouseCommandHandler(db, locations);
+        var updateHandler = new UpdateWarehouseCommandHandler(db, locations);
         var seller = Guid.NewGuid();
-        await service.CreateInternalAsync(Internal(seller));
+        await initHandler.Handle(new(Internal(seller)), default);
         var id = (await db.Warehouses.SingleAsync()).Id;
         locations.Asked.Clear();
 
-        // name only: the GHN lists are not asked, so an outage does not stop it
         locations.SourceDown = true;
-        await service.UpdateAsync(id, new UpdateWarehouseRequest("New name"), seller);
-        locations.Checks.Should().Be(1, "only the first save asked");   // Checks counts the create too
+        await updateHandler.Handle(new(id, new UpdateWarehouseRequest("New name"), seller, IsAdmin: false), default);
+        locations.Checks.Should().Be(1, "only the first save asked");
         (await db.Warehouses.SingleAsync()).Name.Should().Be("New name");
 
-        // a ward change with the source down: 503, the old ward stays
-        var wardResult = await service.UpdateAsync(id, new UpdateWarehouseRequest("New name", WardCode: "20102"), seller);
+        var wardResult = await updateHandler.Handle(new(id, new UpdateWarehouseRequest("New name", WardCode: "20102"), seller, IsAdmin: false), default);
         wardResult.IsFailure.Should().BeTrue();
         wardResult.Error.StatusCode.Should().Be(503);
         (await db.Warehouses.SingleAsync()).WardCode.Should().Be("20101");
 
-        // a ward change with the source up: the whole chain (the saved province and district plus the new ward) is what was checked
         locations.SourceDown = false;
-        await service.UpdateAsync(id, new UpdateWarehouseRequest("New name", WardCode: "20102"), seller);
+        await updateHandler.Handle(new(id, new UpdateWarehouseRequest("New name", WardCode: "20102"), seller, IsAdmin: false), default);
         locations.Asked[^1].Should().Be((202, 1442, "20102"));
         (await db.Warehouses.SingleAsync()).WardCode.Should().Be("20102");
     }
@@ -137,7 +136,7 @@ public sealed class WarehouseAddressVerificationTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, ShipmentService Service, ShippingQuoteService QuoteService, Gateway Gateway, Guid Seller)> ShipperAsync(int provinceId, int districtId, string ward)
+    private static async Task<(AppDbContext Db, ShipmentService Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, Gateway Gateway, Guid Seller)> ShipperAsync(int provinceId, int districtId, string ward)
     {
         var db = NewDb();
         var seller = Guid.NewGuid();
@@ -146,7 +145,7 @@ public sealed class WarehouseAddressVerificationTests
         await db.SaveChangesAsync();
         var gateway = new Gateway();
         var resolver = new Resolver(gateway);
-        return (db, new ShipmentService(db, resolver), new ShippingQuoteService(db, resolver), gateway, seller);
+        return (db, new ShipmentService(db, resolver), new(db, resolver), gateway, seller);
     }
 
     [Fact]
@@ -155,7 +154,7 @@ public sealed class WarehouseAddressVerificationTests
         var (db, _, quoteService, gateway, seller) = await ShipperAsync(202, 1442, "20101");
         using var _ = db;
 
-        var quoteResult = await quoteService.CalculateShippingFeeAsync(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500));
+        var quoteResult = await quoteService.Handle(new(new ShopShippingQuoteRequest(seller, 0, 1442, "20101", 500)), default);
 
         quoteResult.IsSuccess.Should().BeTrue();
         quoteResult.Value.Fee.Should().BeGreaterThan(0);
@@ -171,7 +170,7 @@ public sealed class WarehouseAddressVerificationTests
         await db.SaveChangesAsync();
         var locations = new AcceptingLocations { SourceDown = true };
 
-        await new WarehouseService(db, locations).CreateInternalAsync(Internal(seller, ward: "20102"));
+        await new InitializeWarehouseCommandHandler(db, locations).Handle(new(Internal(seller, ward: "20102")), default);
 
         (await db.Warehouses.SingleAsync()).WardCode.Should().Be("20101");
         locations.Checks.Should().Be(0);
@@ -185,11 +184,10 @@ public sealed class WarehouseAddressVerificationTests
         db.Warehouses.Add(new Warehouse { Id = Guid.NewGuid(), SellerId = seller, Code = "WH_S", Name = "Shop", ProvinceId = 202, DistrictId = 1442, WardCode = "20101", IsActive = true });
         await db.SaveChangesAsync();
         var locations = new AcceptingLocations { SourceDown = true };
-        var service = new WarehouseService(db, locations);
+        var handler = new UpdateWarehouseBySellerIdCommandHandler(db, locations);
 
-        // same chain, new hotline, GHN unreachable: saved without asking
         var same = new InternalUpdateSellerWarehouseRequest("Shop", "0911111111", "1 Le Loi", 202, 1442, "20101");
-        await service.UpdateBySellerIdAsync(seller, same);
+        await handler.Handle(new(seller, same), default);
         (await db.Warehouses.SingleAsync()).ContactPhone.Should().Be("0911111111");
         locations.Checks.Should().Be(0);
     }
@@ -199,11 +197,12 @@ public sealed class WarehouseAddressVerificationTests
     {
         using var db = NewDb();
         var seller = Guid.NewGuid();
-        var service = new WarehouseService(db, new AcceptingLocations());
-        await service.CreateInternalAsync(Internal(seller));
+        var locations = new AcceptingLocations();
+        await new InitializeWarehouseCommandHandler(db, locations).Handle(new(Internal(seller)), default);
         var id = (await db.Warehouses.SingleAsync()).Id;
 
-        await service.UpdateAsync(id, new UpdateWarehouseRequest("Shop", ProvinceName: "", ProvinceId: 202, DistrictId: 1442, WardCode: "20102"), seller);
+        await new UpdateWarehouseCommandHandler(db, locations)
+            .Handle(new(id, new UpdateWarehouseRequest("Shop", ProvinceName: "", ProvinceId: 202, DistrictId: 1442, WardCode: "20102"), seller, IsAdmin: false), default);
 
         (await db.Warehouses.SingleAsync()).ProvinceName.Should().Be("Ho Chi Minh");
     }

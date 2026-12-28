@@ -5,31 +5,25 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Fulfillment.Api.Extensions;
 using Fulfillment.Api.Filters;
+using Fulfillment.Application.Features.Inventories.Commands.AdjustInventory;
+using Fulfillment.Application.Features.Inventories.Commands.DeclareInventory;
+using Fulfillment.Application.Features.Inventories.Commands.UpdateStockThreshold;
+using Fulfillment.Application.Features.Inventories.Queries.ExportInventoryLedgers;
+using Fulfillment.Application.Features.Inventories.Queries.GetDeadStockAlerts;
+using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkuId;
+using Fulfillment.Application.Features.Inventories.Queries.GetInventoryBySkus;
+using Fulfillment.Application.Features.Inventories.Queries.GetInventoryLedgers;
+using Fulfillment.Application.Features.Inventories.Queries.GetLowStockAlerts;
 using Fulfillment.Application.Services.Inventory;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
 [Route("api/v1/inventories")]
-public sealed class InventoriesController : ControllerBase
+public sealed class InventoriesController(IMediator mediator) : ControllerBase
 {
-    private readonly IInventoryStockService _inventoryAppService;
-    private readonly IInventoryQueryService _inventoryQueryService;
-    private readonly IInventoryExportService _inventoryExportService;
-
-    public InventoriesController(
-        IInventoryStockService inventoryAppService,
-        IInventoryQueryService inventoryQueryService,
-        IInventoryExportService inventoryExportService)
-    {
-        _inventoryAppService = inventoryAppService;
-        _inventoryQueryService = inventoryQueryService;
-        _inventoryExportService = inventoryExportService;
-    }
-
-    /// <summary>Initializes warehouse inventory for a product SKU.</summary>
     [HttpPost("initialize")]
     [RequireRole("seller", "admin", "staff")]
     public async Task<IActionResult> InitializeInventory(
@@ -44,10 +38,9 @@ public sealed class InventoriesController : ControllerBase
         if (isStaff && !isStrictAdmin && request.Quantity != 0)
             return this.BadRequestError("VAL_INVALID_INPUT", "Staff may initialize inventory with quantity 0 only.");
 
-        return (await _inventoryAppService.DeclareInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
+        return (await mediator.Send(new DeclareInventoryCommand(request, userId, this.IsAdmin()), cancellationToken)).ToActionResult(this);
     }
 
-    /// <summary>Adjusts inventory balance for a product SKU (Intake or Adjust).</summary>
     [HttpPost("adjust")]
     [RequireRole("seller", "admin")]
     public async Task<IActionResult> AdjustInventory(
@@ -57,47 +50,35 @@ public sealed class InventoriesController : ControllerBase
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        return (await _inventoryAppService.AdjustInventoryAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
+        return (await mediator.Send(new AdjustInventoryCommand(request, userId, this.IsAdmin()), cancellationToken)).ToActionResult(this);
     }
 
-    /// <summary>Retrieves inventory balance by SKU ID.</summary>
     [HttpGet("{skuId:guid}")]
-    public async Task<IActionResult> GetBySkuId(
-        [FromRoute] Guid skuId,
-        CancellationToken cancellationToken)
-        => (await _inventoryQueryService.GetBySkuIdAsync(skuId, cancellationToken)).ToActionResult(this);
+    public async Task<IActionResult> GetBySkuId([FromRoute] Guid skuId, CancellationToken cancellationToken)
+        => (await mediator.Send(new GetInventoryBySkuIdQuery(skuId), cancellationToken)).ToActionResult(this);
 
-    /// <summary>Retrieves inventory balances for a list of SKU IDs.</summary>
     [HttpPost("by-skus")]
-    public async Task<IActionResult> GetByListSku(
-        [FromBody] IReadOnlyList<Guid> skuIds,
-        CancellationToken cancellationToken)
-        => (await _inventoryQueryService.GetByListSkuAsync(skuIds, cancellationToken)).ToActionResult(this);
+    public async Task<IActionResult> GetByListSku([FromBody] IReadOnlyList<Guid> skuIds, CancellationToken cancellationToken)
+        => (await mediator.Send(new GetInventoryBySkusQuery(skuIds), cancellationToken)).ToActionResult(this);
 
-    /// <summary>Retrieves paginated and filtered inventory transaction ledgers with audit summary.</summary>
     [HttpGet("ledgers")]
     [RequireRole("seller", "admin", "staff")]
-    public async Task<IActionResult> GetLedgers(
-        [FromQuery] InventoryLedgerFilterRequest request,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> GetLedgers([FromQuery] InventoryLedgerFilterRequest request, CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        return (await _inventoryQueryService.GetLedgersAsync(request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
+        return (await mediator.Send(new GetInventoryLedgersQuery(request, userId, this.IsAdmin()), cancellationToken)).ToActionResult(this);
     }
 
-    /// <summary>Exports filtered inventory transaction ledgers to an Excel file (.xlsx).</summary>
     [HttpGet("ledgers/export")]
     [RequireRole("seller", "admin", "staff")]
-    public async Task<IActionResult> ExportLedgers(
-        [FromQuery] InventoryLedgerFilterRequest request,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportLedgers([FromQuery] InventoryLedgerFilterRequest request, CancellationToken cancellationToken)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        var result = await _inventoryExportService.ExportLedgersExcelAsync(request, userId, this.IsAdmin(), cancellationToken);
+        var result = await mediator.Send(new ExportInventoryLedgersQuery(request, userId, this.IsAdmin()), cancellationToken);
         if (result.IsFailure)
             return result.Error.ToProblemResult(HttpContext);
 
@@ -105,7 +86,6 @@ public sealed class InventoriesController : ControllerBase
         return File(result.Value, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
-    /// <summary>Updates low stock alert threshold and toggle for a specific SKU.</summary>
     [HttpPut("{skuId:guid}/threshold")]
     [RequireRole("seller", "admin")]
     public async Task<IActionResult> UpdateThreshold(
@@ -116,10 +96,9 @@ public sealed class InventoriesController : ControllerBase
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        return (await _inventoryAppService.UpdateThresholdAsync(skuId, request, userId, this.IsAdmin(), cancellationToken)).ToActionResult(this);
+        return (await mediator.Send(new UpdateStockThresholdCommand(skuId, request, userId, this.IsAdmin()), cancellationToken)).ToActionResult(this);
     }
 
-    /// <summary>Retrieves all SKU items currently below their low stock threshold.</summary>
     [HttpGet("alerts/low-stock")]
     [RequireRole("seller", "admin", "staff")]
     public async Task<IActionResult> GetLowStockAlerts(
@@ -131,7 +110,7 @@ public sealed class InventoriesController : ControllerBase
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        var result = await _inventoryQueryService.GetLowStockAlertsAsync(warehouseId, userId, this.IsAdmin(), cancellationToken);
+        var result = await mediator.Send(new GetLowStockAlertsQuery(warehouseId, userId, this.IsAdmin()), cancellationToken);
         if (result.IsFailure)
             return result.Error.ToProblemResult(HttpContext);
 
@@ -148,7 +127,6 @@ public sealed class InventoriesController : ControllerBase
         return Ok(result.Value);
     }
 
-    /// <summary>Retrieves inventory items with no movement/activity for the given number of days.</summary>
     [HttpGet("alerts/dead-stock")]
     [RequireRole("seller", "admin", "staff")]
     public async Task<IActionResult> GetDeadStockAlerts(
@@ -161,7 +139,7 @@ public sealed class InventoriesController : ControllerBase
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        var result = await _inventoryQueryService.GetDeadStockAlertsAsync(warehouseId, days, userId, this.IsAdmin(), cancellationToken);
+        var result = await mediator.Send(new GetDeadStockAlertsQuery(warehouseId, days, userId, this.IsAdmin()), cancellationToken);
         if (result.IsFailure)
             return result.Error.ToProblemResult(HttpContext);
 
