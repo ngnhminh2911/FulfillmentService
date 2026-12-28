@@ -1,13 +1,27 @@
 namespace Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouseBySellerId;
 
+using System;
 using System.Threading;
 using System.Threading.Tasks;
+using FluentValidation;
 using Fulfillment.Application.Common.Results;
+using Fulfillment.Application.Contracts.Warehouse;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Contracts.Warehouse;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+
+public sealed record UpdateWarehouseBySellerIdCommand(
+    Guid SellerId,
+    InternalUpdateSellerWarehouseRequest Request) : IRequest<Result<WarehouseDto>>;
+
+public sealed class UpdateWarehouseBySellerIdCommandValidator : AbstractValidator<UpdateWarehouseBySellerIdCommand>
+{
+    public UpdateWarehouseBySellerIdCommandValidator()
+    {
+        RuleFor(x => x.Request).SetValidator(new InternalUpdateSellerWarehouseRequestValidator());
+    }
+}
 
 public sealed class UpdateWarehouseBySellerIdCommandHandler(
     IFulfillmentDbContext dbContext,

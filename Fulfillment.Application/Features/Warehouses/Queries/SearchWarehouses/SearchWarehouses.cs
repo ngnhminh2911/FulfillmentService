@@ -6,10 +6,20 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Models;
-using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Contracts.Warehouse;
+using Fulfillment.Application.Interfaces;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+
+public sealed record SearchWarehousesQuery(
+    int Page = 1,
+    int PageSize = 20,
+    string? Keyword = null,
+    string? ProvinceName = null,
+    int? ProvinceId = null,
+    int? DistrictId = null,
+    bool? IsActive = null,
+    Guid? SellerId = null) : IRequest<PagedData<WarehouseDto>>;
 
 public sealed class SearchWarehousesQueryHandler(IFulfillmentDbContext dbContext)
     : IRequestHandler<SearchWarehousesQuery, PagedData<WarehouseDto>>

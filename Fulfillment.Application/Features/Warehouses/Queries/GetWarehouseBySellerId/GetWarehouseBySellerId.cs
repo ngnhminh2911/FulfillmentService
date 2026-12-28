@@ -1,13 +1,16 @@
 namespace Fulfillment.Application.Features.Warehouses.Queries.GetWarehouseBySellerId;
 
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Results;
-using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Contracts.Warehouse;
+using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Entities;
 using MediatR;
+
+public sealed record GetWarehouseBySellerIdQuery(Guid SellerId) : IRequest<Result<WarehouseDto>>;
 
 public sealed class GetWarehouseBySellerIdQueryHandler(IFulfillmentDbContext dbContext)
     : IRequestHandler<GetWarehouseBySellerIdQuery, Result<WarehouseDto>>

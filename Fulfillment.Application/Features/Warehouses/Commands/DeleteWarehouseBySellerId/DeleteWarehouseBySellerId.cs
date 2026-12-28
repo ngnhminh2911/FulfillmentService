@@ -1,10 +1,13 @@
 namespace Fulfillment.Application.Features.Warehouses.Commands.DeleteWarehouseBySellerId;
 
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Interfaces;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+
+public sealed record DeleteWarehouseBySellerIdCommand(Guid SellerId) : IRequest<bool>;
 
 public sealed class DeleteWarehouseBySellerIdCommandHandler(IFulfillmentDbContext dbContext)
     : IRequestHandler<DeleteWarehouseBySellerIdCommand, bool>

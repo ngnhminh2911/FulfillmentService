@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Fulfillment.Application;
 using Fulfillment.Application.Features.Warehouses.Commands.InitializeWarehouse;
+using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouse;
+using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouseBySellerId;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
 using Fulfillment.Application.Contracts.Warehouse;
@@ -82,5 +84,50 @@ public sealed class MediatRPipelineTests
         result.Value.SellerId.Should().Be(sellerId);
         result.Value.Status.Should().Be("ACTIVE");
         (await db.Warehouses.CountAsync()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ValidationBehavior_ShortCircuitsInvalidUpdateWarehouseCommand()
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        using var provider = BuildProvider(db);
+        var mediator = provider.GetRequiredService<IMediator>();
+
+        var invalidRequest = new UpdateWarehouseRequest(
+            Name: "",
+            Address: "1 Le Loi",
+            ContactPhone: null,
+            ProvinceId: -1,
+            DistrictId: null,
+            WardCode: null);
+
+        var result = await mediator.Send(new UpdateWarehouseCommand(Guid.NewGuid(), invalidRequest, Guid.NewGuid(), true));
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(400);
+    }
+
+    [Fact]
+    public async Task ValidationBehavior_ShortCircuitsInvalidUpdateWarehouseBySellerIdCommand()
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        using var provider = BuildProvider(db);
+        var mediator = provider.GetRequiredService<IMediator>();
+
+        var invalidRequest = new InternalUpdateSellerWarehouseRequest(
+            ShopName: "Shop",
+            PickupAddress: null,
+            ContactPhone: null,
+            ProvinceId: 0,
+            DistrictId: null,
+            WardCode: null);
+
+        var result = await mediator.Send(new UpdateWarehouseBySellerIdCommand(Guid.NewGuid(), invalidRequest));
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.StatusCode.Should().Be(400);
+        result.Error.Code.Should().Be("VAL_INVALID_PROVINCE");
     }
 }

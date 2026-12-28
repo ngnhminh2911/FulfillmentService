@@ -1,14 +1,30 @@
 namespace Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouse;
 
+using System;
 using System.Threading;
 using System.Threading.Tasks;
+using FluentValidation;
 using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Results;
+using Fulfillment.Application.Contracts.Warehouse;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
-using Fulfillment.Application.Contracts.Warehouse;
 using Fulfillment.Domain.Entities;
 using MediatR;
+
+public sealed record UpdateWarehouseCommand(
+    Guid Id,
+    UpdateWarehouseRequest Request,
+    Guid CurrentUserId,
+    bool IsAdmin) : IRequest<Result<WarehouseDto>>;
+
+public sealed class UpdateWarehouseCommandValidator : AbstractValidator<UpdateWarehouseCommand>
+{
+    public UpdateWarehouseCommandValidator()
+    {
+        RuleFor(x => x.Request).SetValidator(new UpdateWarehouseRequestValidator());
+    }
+}
 
 public sealed class UpdateWarehouseCommandHandler(
     IFulfillmentDbContext dbContext,
