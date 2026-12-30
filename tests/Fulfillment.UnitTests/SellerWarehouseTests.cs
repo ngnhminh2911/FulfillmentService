@@ -59,7 +59,7 @@ public sealed class SellerWarehouseTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
+    private static async Task<(AppDbContext Db, Fulfillment.Application.Features.Shipments.Commands.CreateShipmentCommandHandler Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuoteQueryHandler QuoteHandler, RecordingGateway Gateway)> SetUpAsync(params Warehouse[] warehouses)
     {
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.Carriers.Add(new Carrier { Id = Guid.NewGuid(), Code = "GHN", Name = "GHN", Priority = 1, IsActive = true });
@@ -90,7 +90,7 @@ public sealed class SellerWarehouseTests
         var without = Guid.NewGuid();
         var (db, _, _, _) = await SetUpAsync(Warehouse(withWarehouse, "My shop"));
         using var _ = db;
-        var handler = new Fulfillment.Application.Features.Warehouses.Queries.GetWarehouseBySellerId.GetWarehouseBySellerIdQueryHandler(db);
+        var handler = new Fulfillment.Application.Features.Warehouses.Queries.GetWarehouseBySellerIdQueryHandler(db);
 
         var found = await handler.Handle(new(withWarehouse), CancellationToken.None);
         found.IsSuccess.Should().BeTrue();

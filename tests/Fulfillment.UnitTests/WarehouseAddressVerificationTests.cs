@@ -4,9 +4,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Fulfillment.Application.Features.Warehouses.Commands.InitializeWarehouse;
-using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouse;
-using Fulfillment.Application.Features.Warehouses.Commands.UpdateWarehouseBySellerId;
+using Fulfillment.Application.Features.Warehouses.Commands;
 using Fulfillment.Application.Interfaces.Shipping;
 using Fulfillment.Application.Contracts.Shipment;
 using Fulfillment.Application.Contracts.Shipping;
@@ -136,7 +134,7 @@ public sealed class WarehouseAddressVerificationTests
         public ICarrierGateway Get(string? carrierCode = null) => gateway;
     }
 
-    private static async Task<(AppDbContext Db, Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler QuoteHandler, Gateway Gateway, Guid Seller)> ShipperAsync(int provinceId, int districtId, string ward)
+    private static async Task<(AppDbContext Db, Fulfillment.Application.Features.Shipments.Commands.CreateShipmentCommandHandler Service, Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuoteQueryHandler QuoteHandler, Gateway Gateway, Guid Seller)> ShipperAsync(int provinceId, int districtId, string ward)
     {
         var db = NewDb();
         var seller = Guid.NewGuid();

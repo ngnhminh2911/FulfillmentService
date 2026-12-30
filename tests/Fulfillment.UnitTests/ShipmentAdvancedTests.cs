@@ -107,7 +107,7 @@ public class ShipmentAdvancedTests
         db.Shipments.AddRange(s1, s2);
         await db.SaveChangesAsync();
 
-        var service = new Fulfillment.Application.Features.Shipments.Queries.ListShipments.ListShipmentsQueryHandler(db);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.ListShipmentsQueryHandler(db);
 
         // Act - Seller 1 accesses: only sees s1
         var filter = new ShipmentFilterRequest();
@@ -161,7 +161,7 @@ public class ShipmentAdvancedTests
 
         var carrier = new MockCarrierGateway();
         var resolver = new MockCarrierResolver(carrier);
-        var service = new Fulfillment.Application.Features.Shipments.Queries.GetPrintLabel.GetPrintLabelQueryHandler(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.GetPrintLabelQueryHandler(db, resolver);
 
         // Act - Request 80x80 label
         var result = await service.Handle(new(shipment.Id, "80x80", sellerId, IsAdmin: false), default);
@@ -241,7 +241,7 @@ public class ShipmentAdvancedTests
         db.Shipments.AddRange(s1, s2, s3);
         await db.SaveChangesAsync();
 
-        var service = new Fulfillment.Application.Features.Shipments.Queries.ListShipments.ListShipmentsQueryHandler(db);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.ListShipmentsQueryHandler(db);
 
         // Search by lowercase partial tracking number
         var byTracking = await service.Handle(new(new ShipmentFilterRequest(Search: "ly9w"), Guid.NewGuid(), IsAdminOrStaff: true), default);
@@ -308,7 +308,7 @@ public class ShipmentAdvancedTests
         db.Shipments.Add(shipment);
         await db.SaveChangesAsync();
 
-        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumber.GetShipmentByTrackingNumberQueryHandler(db);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumberQueryHandler(db);
 
         var byLowerTracking = await service.Handle(new("ly9wht", Guid.NewGuid(), IsAdminOrStaff: true), default);
         byLowerTracking.IsSuccess.Should().BeTrue();

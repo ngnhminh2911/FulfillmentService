@@ -3,7 +3,7 @@ namespace Fulfillment.UnitTests;
 using System;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Fulfillment.Application.Features.Warehouses.Queries.SearchWarehouses;
+using Fulfillment.Application.Features.Warehouses.Queries;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;

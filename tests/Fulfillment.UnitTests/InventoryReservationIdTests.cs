@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
-using Fulfillment.Application.Features.Inventories.Commands.CreateReservation;
+using Fulfillment.Application.Features.Inventories.Commands;
 using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Infrastructure.Persistence;

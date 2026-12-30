@@ -3,7 +3,7 @@ namespace Fulfillment.Api.Workers;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Fulfillment.Application.Features.Inventories.Commands.AutoExpireReservations;
+using Fulfillment.Application.Features.Inventories.Commands;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

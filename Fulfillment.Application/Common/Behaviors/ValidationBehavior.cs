@@ -46,12 +46,17 @@ public sealed class ValidationBehavior<TRequest, TResponse> : IPipelineBehavior<
             return await next();
 
         var primary = failures[0];
-        var errorCode = string.IsNullOrWhiteSpace(primary.ErrorCode) ? "VALIDATION_ERROR" : primary.ErrorCode;
+        var firstCustomCode = failures
+            .Select(f => f.ErrorCode)
+            .FirstOrDefault(c => !string.IsNullOrWhiteSpace(c) && !c.EndsWith("Validator", StringComparison.Ordinal));
+        var errorCode = firstCustomCode ?? "VAL_INVALID_INPUT";
         var fieldErrors = failures
-            .GroupBy(f => f.PropertyName)
-            .ToDictionary(g => g.Key, g => (object?)g.Select(e => e.ErrorMessage).Distinct().ToArray());
+            .GroupBy(f => string.IsNullOrWhiteSpace(f.PropertyName) ? "request" : f.PropertyName)
+            .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).Distinct().ToArray());
+        var detail = string.Join(" ", failures.Select(f => f.ErrorMessage).Distinct());
 
-        var error = Error.Validation(errorCode, primary.ErrorMessage, fieldErrors);
+        var extensions = new Dictionary<string, object?> { ["errors"] = fieldErrors };
+        var error = Error.Validation(errorCode, detail, extensions);
 
         if (typeof(TResponse) == typeof(Result))
             return (TResponse)(object)Result.Failure(error);

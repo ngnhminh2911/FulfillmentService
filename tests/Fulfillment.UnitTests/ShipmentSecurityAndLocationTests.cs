@@ -116,7 +116,7 @@ public class ShipmentSecurityAndLocationTests
         context.Shipments.Add(shipment);
         await context.SaveChangesAsync();
 
-        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumber.GetShipmentByTrackingNumberQueryHandler(context);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumberQueryHandler(context);
 
         var result = await service.Handle(new("GHN_TRACKING_123", strangerId, IsAdminOrStaff: false), default);
 
@@ -169,7 +169,7 @@ public class ShipmentSecurityAndLocationTests
         context.Shipments.Add(shipment);
         await context.SaveChangesAsync();
 
-        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumber.GetShipmentByTrackingNumberQueryHandler(context);
+        var service = new Fulfillment.Application.Features.Shipments.Queries.GetShipmentByTrackingNumberQueryHandler(context);
 
         var result = await service.Handle(new("GHN_BUYER_123", buyerId, IsAdminOrStaff: false), default);
 
@@ -223,7 +223,7 @@ public class ShipmentSecurityAndLocationTests
         await context.SaveChangesAsync();
 
         var mockGateway = new MockCarrierGateway();
-        var service = new Fulfillment.Application.Features.Shipments.Commands.CancelShipmentByOrderId.CancelShipmentByOrderIdCommandHandler(context, new MockCarrierResolver(mockGateway));
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CancelShipmentByOrderIdCommandHandler(context, new MockCarrierResolver(mockGateway));
 
         var response = await service.Handle(new(orderId, "Customer cancelled order"), default);
 

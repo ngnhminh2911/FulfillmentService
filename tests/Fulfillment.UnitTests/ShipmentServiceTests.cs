@@ -107,7 +107,7 @@ public class ShipmentServiceTests
 
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuoteQueryHandler(db, resolver);
 
         var request = new ShopShippingQuoteRequest(
             SellerId: sellerId,
@@ -151,7 +151,7 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WithoutCarrierToken_FailsByDefault()
     {
         using var db = CreateDbContext();
-        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new TokenlessCarrierGateway()));
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new TokenlessCarrierGateway()));
 
         var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), 500)), default);
 
@@ -198,7 +198,7 @@ public class ShipmentServiceTests
             "notfound" => new CarrierNotFoundException("GHN"),
             _ => new CarrierIntegrationException("carrier said no", "GHN", carrierCode)
         };
-        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new FailingCarrierGateway(failure)));
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new FailingCarrierGateway(failure)));
 
         var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), 500)), default);
 
@@ -211,7 +211,7 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WhenTheCarrierTimesOut_IsNotLeftToTheGenericHandler()
     {
         using var db = CreateDbContext();
-        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new FailingCarrierGateway(new CarrierTimeoutException("slow", "GHN"))));
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuoteQueryHandler(db, new FakeCarrierResolver(new FailingCarrierGateway(new CarrierTimeoutException("slow", "GHN"))));
 
         var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), 500)), default);
 
@@ -227,7 +227,7 @@ public class ShipmentServiceTests
     public async Task CalculateShippingFeeAsync_WithoutCarrierToken_GivesMarkedEstimateOnlyWhenEnabled(int weight, int expectedFee)
     {
         using var db = CreateDbContext();
-        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuote.CalculateShippingQuoteQueryHandler(
+        var service = new Fulfillment.Application.Features.Shipping.Queries.CalculateShippingQuoteQueryHandler(
             db, new FakeCarrierResolver(new TokenlessCarrierGateway()), estimateOptions: new ShippingEstimateOptions(Enabled: true));
 
         var result = await service.Handle(new(QuoteRequest(Guid.NewGuid(), weight)), default);
@@ -268,7 +268,7 @@ public class ShipmentServiceTests
 
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipmentCommandHandler(db, resolver);
 
         var subOrderId = Guid.NewGuid();
         var request = new CreateShipmentRequest(
@@ -337,7 +337,7 @@ public class ShipmentServiceTests
 
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipmentCommandHandler(db, resolver);
 
         var subOrderId = Guid.NewGuid();
         var request = new CreateShipmentRequest(
@@ -406,7 +406,7 @@ public class ShipmentServiceTests
                 LabelUrl: "https://labels.ghn.vn/GHN_EXISTING_999.pdf")
         };
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipmentCommandHandler(db, resolver);
 
         var subOrderId = Guid.NewGuid();
         var request = new CreateShipmentRequest(
@@ -459,7 +459,7 @@ public class ShipmentServiceTests
         db.Carriers.Add(simCarrier);
         await db.SaveChangesAsync();
 
-        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, new FakeCarrierResolver(new Fulfillment.Infrastructure.Carriers.Simulator.SimulatorGateway()));
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipmentCommandHandler(db, new FakeCarrierResolver(new Fulfillment.Infrastructure.Carriers.Simulator.SimulatorGateway()));
 
         var sellerWithoutWarehouse = Guid.NewGuid();
         var subOrderId = Guid.NewGuid();
@@ -495,7 +495,7 @@ public class ShipmentServiceTests
         using var db = CreateDbContext();
         var fakeCarrier = new FakeCarrierGateway();
         var resolver = new FakeCarrierResolver(fakeCarrier);
-        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipment.CreateShipmentCommandHandler(db, resolver);
+        var service = new Fulfillment.Application.Features.Shipments.Commands.CreateShipmentCommandHandler(db, resolver);
 
         var request = new CreateShipmentRequest(
             OrderId: Guid.NewGuid(),

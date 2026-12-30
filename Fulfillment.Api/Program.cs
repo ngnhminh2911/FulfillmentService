@@ -37,10 +37,7 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddHostedService<ReservationAutoExpireWorker>();
 builder.Services.AddHostedService<Fulfillment.Api.Workers.CommerceDeliveryNotificationWorker>();
 
-builder.Services.AddControllers(options =>
-    {
-        options.Filters.Add<Fulfillment.Api.Filters.FluentValidationFilter>();
-    })
+builder.Services.AddControllers()
     .ConfigureApiBehaviorOptions(options =>
     {
         options.InvalidModelStateResponseFactory = ApiValidationProblemFactory.Create;
