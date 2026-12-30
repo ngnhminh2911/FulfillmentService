@@ -21,13 +21,15 @@ internal static class InventoryHelpers
     {
         if (requestedWarehouseId.HasValue && requestedWarehouseId.Value != Guid.Empty)
         {
-            var warehouse = await dbContext.Warehouses
-                .AsNoTracking()
-                .FirstOrDefaultAsync(w => w.Id == requestedWarehouseId.Value, cancellationToken);
+            var warehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
+                w => w.Id == requestedWarehouseId.Value,
+                Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{requestedWarehouseId.Value}' was not found."),
+                asNoTracking: true,
+                cancellationToken);
+            if (warehouseResult.IsFailure)
+                return warehouseResult.Error;
 
-            if (warehouse is null)
-                return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{requestedWarehouseId.Value}' was not found.");
-
+            var warehouse = warehouseResult.Value;
             var accessResult = warehouse.EnsureAccessibleBy(
                 currentUserId,
                 isAdmin,
@@ -40,22 +42,22 @@ internal static class InventoryHelpers
 
         if (currentUserId != Guid.Empty)
         {
-            var sellerWarehouse = await dbContext.Warehouses
-                .AsNoTracking()
-                .FirstOrDefaultAsync(w => w.SellerId == currentUserId && w.IsActive, cancellationToken);
+            var sellerWarehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
+                w => w.SellerId == currentUserId && w.IsActive,
+                Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse found for current seller."),
+                asNoTracking: true,
+                cancellationToken);
 
-            return sellerWarehouse is null
-                ? Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse found for current seller.")
-                : sellerWarehouse.Id;
+            return sellerWarehouseResult.Map(w => w.Id);
         }
 
-        var defaultWarehouse = await dbContext.Warehouses
-            .AsNoTracking()
-            .FirstOrDefaultAsync(w => w.IsActive, cancellationToken);
+        var defaultWarehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
+            w => w.IsActive,
+            Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse available."),
+            asNoTracking: true,
+            cancellationToken);
 
-        return defaultWarehouse is null
-            ? Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse available.")
-            : defaultWarehouse.Id;
+        return defaultWarehouseResult.Map(w => w.Id);
     }
 
     public static IQueryable<InventoryLedger> BuildLedgerQuery(

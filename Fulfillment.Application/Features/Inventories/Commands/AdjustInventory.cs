@@ -87,12 +87,15 @@ public sealed class AdjustInventoryCommandHandler(
     {
         if (requestedWarehouseId.HasValue && requestedWarehouseId.Value != Guid.Empty)
         {
-            var warehouse = await dbContext.Warehouses
-                .FirstOrDefaultAsync(w => w.Id == requestedWarehouseId.Value, cancellationToken);
+            var warehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
+                w => w.Id == requestedWarehouseId.Value,
+                Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{requestedWarehouseId.Value}' was not found."),
+                asNoTracking: false,
+                cancellationToken);
+            if (warehouseResult.IsFailure)
+                return warehouseResult.Error;
 
-            if (warehouse is null)
-                return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{requestedWarehouseId.Value}' was not found.");
-
+            var warehouse = warehouseResult.Value;
             var accessResult = warehouse.EnsureAccessibleBy(
                 currentUserId,
                 isAdmin,
@@ -105,12 +108,15 @@ public sealed class AdjustInventoryCommandHandler(
 
         if (!isAdmin && currentUserId != Guid.Empty)
         {
-            var sellerWarehouse = await dbContext.Warehouses
-                .FirstOrDefaultAsync(w => w.SellerId == currentUserId && w.IsActive, cancellationToken);
+            var sellerWarehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
+                w => w.SellerId == currentUserId && w.IsActive,
+                Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse found for your seller account."),
+                asNoTracking: false,
+                cancellationToken);
 
-            return sellerWarehouse is null
-                ? Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse found for your seller account.")
-                : Result.Success<Warehouse?>(sellerWarehouse);
+            return sellerWarehouseResult.IsFailure
+                ? sellerWarehouseResult.Error
+                : Result.Success<Warehouse?>(sellerWarehouseResult.Value);
         }
 
         return Result.Success<Warehouse?>(null);

@@ -4,12 +4,13 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentValidation;
+using Fulfillment.Application.Common.Extensions;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Contracts.Warehouse;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Interfaces.Shipping;
+using Fulfillment.Domain.Entities;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 public sealed record UpdateWarehouseBySellerIdCommand(
     Guid SellerId,
@@ -30,11 +31,15 @@ public sealed class UpdateWarehouseBySellerIdCommandHandler(
 {
     public async Task<Result<WarehouseDto>> Handle(UpdateWarehouseBySellerIdCommand command, CancellationToken cancellationToken)
     {
-        var warehouse = await dbContext.Warehouses
-            .FirstOrDefaultAsync(w => w.SellerId == command.SellerId && w.IsActive, cancellationToken);
+        var warehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
+            w => w.SellerId == command.SellerId && w.IsActive,
+            Error.NotFound("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{command.SellerId}'."),
+            asNoTracking: false,
+            cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
 
-        if (warehouse is null)
-            return Error.NotFound("WAREHOUSE_NOT_FOUND", $"No active warehouse found for seller '{command.SellerId}'.");
+        var warehouse = warehouseResult.Value;
 
         var request = command.Request;
         var patch = new WarehousePatch(

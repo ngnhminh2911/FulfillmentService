@@ -29,13 +29,15 @@ public sealed class DeclareInventoryCommandHandler(
             ? await lockService.AcquireLockAsync($"inv:sku:{request.SkuId}", cancellationToken: cancellationToken)
             : null;
 
-        var warehouse = await dbContext.Warehouses
-            .FirstOrDefaultAsync(w => w.Id == request.WarehouseId, cancellationToken);
+        var warehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
+            w => w.Id == request.WarehouseId,
+            Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{request.WarehouseId}' was not found."),
+            asNoTracking: false,
+            cancellationToken);
+        if (warehouseResult.IsFailure)
+            return warehouseResult.Error;
 
-        if (warehouse is null)
-            return Error.NotFound("WAREHOUSE_NOT_FOUND", $"Warehouse with ID '{request.WarehouseId}' was not found.");
-
-        var accessResult = warehouse.EnsureAccessibleBy(
+        var accessResult = warehouseResult.Value.EnsureAccessibleBy(
             command.CurrentUserId,
             command.IsAdmin,
             "You do not have permission to manage inventory in this warehouse.");
