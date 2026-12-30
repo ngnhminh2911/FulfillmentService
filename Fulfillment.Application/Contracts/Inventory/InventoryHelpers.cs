@@ -51,13 +51,7 @@ internal static class InventoryHelpers
             return sellerWarehouseResult.Map(w => w.Id);
         }
 
-        var defaultWarehouseResult = await dbContext.FindOrFailureAsync<Warehouse>(
-            w => w.IsActive,
-            Error.NotFound("WAREHOUSE_NOT_FOUND", "No active warehouse available."),
-            asNoTracking: true,
-            cancellationToken);
-
-        return defaultWarehouseResult.Map(w => w.Id);
+        return Error.Validation("WAREHOUSE_ID_REQUIRED", "WarehouseId is required when no seller context is provided.");
     }
 
     public static IQueryable<InventoryLedger> BuildLedgerQuery(
