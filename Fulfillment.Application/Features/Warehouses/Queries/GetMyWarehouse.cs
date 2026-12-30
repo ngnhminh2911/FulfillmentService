@@ -10,11 +10,7 @@ using Fulfillment.Application.Interfaces;
 using Fulfillment.Domain.Entities;
 using MediatR;
 
-public sealed record GetMyWarehouseQuery(
-    Guid UserId,
-    bool ProvisionOnRead,
-    string? ShopName = null,
-    string? Address = null) : IRequest<Result<WarehouseDto>>;
+public sealed record GetMyWarehouseQuery(Guid UserId) : IRequest<Result<WarehouseDto>>;
 
 public sealed class GetMyWarehouseQueryHandler(IFulfillmentDbContext dbContext)
     : IRequestHandler<GetMyWarehouseQuery, Result<WarehouseDto>>

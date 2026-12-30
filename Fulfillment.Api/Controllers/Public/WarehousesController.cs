@@ -11,21 +11,11 @@ using Fulfillment.Application.Features.Warehouses.Queries;
 using Fulfillment.Application.Contracts.Warehouse;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
 
 [ApiController]
 [Route("api/v1/warehouses")]
-public class WarehousesController : ControllerBase
+public class WarehousesController(IMediator mediator) : ControllerBase
 {
-    private readonly IMediator _mediator;
-    private readonly bool _provisionOnRead;
-
-    public WarehousesController(IMediator mediator, IConfiguration configuration)
-    {
-        _mediator = mediator;
-        _provisionOnRead = configuration.GetValue("Warehouses:ProvisionOnRead", true);
-    }
-
     [HttpGet]
     public async Task<ActionResult<PagedData<WarehouseDto>>> List(
         [FromQuery] int page = 1,
@@ -37,24 +27,21 @@ public class WarehousesController : ControllerBase
         [FromQuery] bool? isActive = null,
         [FromQuery] Guid? sellerId = null,
         CancellationToken ct = default)
-        => Ok(await _mediator.Send(
+        => Ok(await mediator.Send(
             new SearchWarehousesQuery(page, pageSize, keyword, provinceName, provinceId, districtId, isActive, sellerId), ct));
 
     [HttpGet("seller/{sellerId:guid}")]
     public async Task<IActionResult> GetBySellerId([FromRoute] Guid sellerId, CancellationToken ct)
-        => (await _mediator.Send(new GetWarehouseBySellerIdQuery(sellerId), ct)).ToActionResult(this);
+        => (await mediator.Send(new GetWarehouseBySellerIdQuery(sellerId), ct)).ToActionResult(this);
 
     [HttpGet("me")]
     [RequireRole("seller")]
-    public async Task<IActionResult> GetMyWarehouse(
-        [FromQuery] string? shopName = null,
-        [FromQuery] string? address = null,
-        CancellationToken ct = default)
+    public async Task<IActionResult> GetMyWarehouse(CancellationToken ct = default)
     {
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        var result = await _mediator.Send(new GetMyWarehouseQuery(userId, _provisionOnRead, shopName, address), ct);
+        var result = await mediator.Send(new GetMyWarehouseQuery(userId), ct);
         return result.ToActionResult(this);
     }
 
@@ -63,7 +50,7 @@ public class WarehousesController : ControllerBase
     public async Task<IActionResult> Initialize(
         [FromBody] InternalCreateWarehouseRequest request,
         CancellationToken ct)
-        => (await _mediator.Send(new InitializeWarehouseCommand(request), ct)).ToCreatedResult(this);
+        => (await mediator.Send(new InitializeWarehouseCommand(request), ct)).ToCreatedResult(this);
 
     [HttpPut("{id:guid}")]
     [RequireRole("seller", "admin")]
@@ -75,6 +62,6 @@ public class WarehousesController : ControllerBase
         if (!this.TryGetUserId(out var userId, out var errorResult))
             return errorResult;
 
-        return (await _mediator.Send(new UpdateWarehouseCommand(id, request, userId, this.IsAdmin()), ct)).ToActionResult(this);
+        return (await mediator.Send(new UpdateWarehouseCommand(id, request, userId, this.IsAdmin()), ct)).ToActionResult(this);
     }
 }
