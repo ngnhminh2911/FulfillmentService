@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Contracts.Inventory;
-using Fulfillment.Domain.Constants;
+using Fulfillment.Domain.Enums;
 using Fulfillment.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,8 +32,9 @@ internal static class InventoryReservationHelper
         string referenceId,
         CancellationToken cancellationToken)
     {
+        var commitMovementType = InventoryMovementType.Commit.ToString().ToUpperInvariant();
         var pastLedgers = await dbContext.InventoryLedgers
-            .Where(l => l.ReferenceId == referenceId && l.MovementType == InventoryMovementTypes.Commit)
+            .Where(l => l.ReferenceId == referenceId && l.MovementType == commitMovementType)
             .ToListAsync(cancellationToken);
 
         if (pastLedgers.Count == 0)

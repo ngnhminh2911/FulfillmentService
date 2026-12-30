@@ -11,6 +11,7 @@ using Fulfillment.Application.Features.Inventories.Commands.CreateReservation;
 using Fulfillment.Application.Features.Inventories.Commands.ReleaseReservation;
 using Fulfillment.Application.Contracts.Inventory;
 using Fulfillment.Domain.Constants;
+using Fulfillment.Domain.Enums;
 using Fulfillment.Domain.Entities;
 using Fulfillment.Domain.Exceptions;
 using Fulfillment.Infrastructure.Persistence;
@@ -121,7 +122,7 @@ public class InventoryReservationTests : IDisposable
 
         var ledgers = await _dbContext.InventoryLedgers.Where(l => l.ReferenceId == "ORD-COMMIT-1").ToListAsync();
         ledgers.Should().ContainSingle();
-        ledgers[0].MovementType.Should().Be(InventoryMovementTypes.Commit);
+        ledgers[0].MovementType.Should().Be(InventoryMovementType.Commit.ToString().ToUpperInvariant());
         ledgers[0].Quantity.Should().Be(4);
         (await _dbContext.InventoryReservations.FirstOrDefaultAsync(r => r.ReferenceId == "ORD-COMMIT-1")).Should().BeNull();
     }

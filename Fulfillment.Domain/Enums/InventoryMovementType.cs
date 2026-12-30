@@ -7,5 +7,7 @@ public enum InventoryMovementType
     Adjust = 3,
     Commit = 4,
     Release = 5,
-    Restock = 6
+    Restock = 6,
+    Inbound = 7,
+    Return = 8
 }

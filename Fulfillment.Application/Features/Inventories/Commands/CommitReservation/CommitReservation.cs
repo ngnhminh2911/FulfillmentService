@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Contracts.Inventory;
-using Fulfillment.Domain.Constants;
+using Fulfillment.Domain.Enums;
 using Fulfillment.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -56,9 +56,9 @@ public sealed class CommitReservationCommandHandler(
                 item.CommitHold(resItem.Quantity);
                 ledgers.Add(InventoryLedger.Create(
                     item.Id,
-                    InventoryMovementTypes.Commit,
+                    InventoryMovementType.Commit.ToString().ToUpperInvariant(),
                     resItem.Quantity,
-                    referenceType: InventoryReferenceTypes.Order,
+                    referenceType: InventoryLedgerReferenceType.Order.ToString().ToUpperInvariant(),
                     referenceId: referenceId,
                     note: $"Committed {resItem.Quantity} for order {referenceId}",
                     reservationId: reservation.Id));

@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using Fulfillment.Application.Common.Results;
 using Fulfillment.Application.Interfaces;
 using Fulfillment.Application.Contracts.Inventory;
-using Fulfillment.Domain.Constants;
+using Fulfillment.Domain.Enums;
 using Fulfillment.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -41,8 +41,10 @@ public sealed class ReleaseReservationItemsCommandHandler(
             if (string.Equals(request.Reason, "PackageReturned", StringComparison.OrdinalIgnoreCase))
                 return new ReleaseReservationResponse(referenceId, "ALREADY_RELEASED", 0);
 
+            var commitMovementType = InventoryMovementType.Commit.ToString().ToUpperInvariant();
+            var returnMovementType = InventoryMovementType.Return.ToString().ToUpperInvariant();
             var committedLedgers = await dbContext.InventoryLedgers
-                .Where(l => l.ReferenceId == referenceId && l.MovementType == InventoryMovementTypes.Commit)
+                .Where(l => l.ReferenceId == referenceId && l.MovementType == commitMovementType)
                 .ToListAsync(cancellationToken);
 
             if (committedLedgers.Count == 0)
@@ -58,7 +60,7 @@ public sealed class ReleaseReservationItemsCommandHandler(
 
             var restoredLedgers = await dbContext.InventoryLedgers
                 .Where(l => l.ReferenceId == referenceId &&
-                            l.MovementType == InventoryMovementTypes.Return &&
+                            l.MovementType == returnMovementType &&
                             l.ReferenceType == "ORDER_CANCELLED_RESTORE")
                 .ToListAsync(cancellationToken);
 
@@ -89,7 +91,7 @@ public sealed class ReleaseReservationItemsCommandHandler(
 
                 dbContext.InventoryLedgers.Add(InventoryLedger.Create(
                     invItem.Id,
-                    InventoryMovementTypes.Return,
+                    returnMovementType,
                     qtyToRestore,
                     referenceType: "ORDER_CANCELLED_RESTORE",
                     referenceId: referenceId,
